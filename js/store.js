@@ -401,6 +401,51 @@ async function call(body) {
   return json;
 }
 
+function sheetDates(days) {
+  const dates = new Set();
+  for (const row of days || []) if (row?.date) dates.add(String(row.date));
+  return dates;
+}
+
+/** Days in `extra` that `primary` lacks stay when `dates` has them (or `dates` is unknown).
+    A phone that has not pulled cannot drop a result by saving a lineup. A deleted day
+    is unstamped first, so it is not in `dates` and is not kept. */
+function unionLog(primary, extra, dates) {
+  const log = {};
+  let added = false;
+  for (const [date, history] of Object.entries(primary || {})) {
+    if (history?.length) log[date] = history;
+  }
+  for (const [date, history] of Object.entries(extra || {})) {
+    if (log[date] || !history?.length) continue;
+    if (dates && !dates.has(date)) continue;
+    log[date] = history;
+    added = true;
+  }
+  return added ? log : primary || {};
+}
+
+async function pullRemote() {
+  try {
+    return await call();
+  } catch {
+    return null;
+  }
+}
+
+/** Fold in results the sheet still has that this phone has not seen. */
+async function foldSheetResults() {
+  if (!API_URL) return;
+  const remote = await pullRemote();
+  const extra = remote?.state?.data?.log;
+  if (!extra) return;
+  const merged = unionLog(state.log, extra, sheetDates(remote.days));
+  if (merged === state.log) return;
+  state = { ...state, log: merged };
+  persist();
+  emit();
+}
+
 function adoptRemote(remote) {
   const next = {};
   const pendingSessions = (action) =>
@@ -467,6 +512,7 @@ export function flush() {
 async function drain() {
   try {
     setSync({ status: 'syncing' });
+    let restored = 0;
     while (state.pending.length || state.dirty) {
       if (state.pending.length) {
         inflight = state.pending[0];
@@ -476,22 +522,32 @@ async function drain() {
         persist();
         continue;
       }
+      await foldSheetResults();
+      const sentLog = state.log;
+      const body = {
+        log: sentLog,
+        live: state.live,
+        undo: state.undo,
+        redo: state.redo,
+        restaurants: state.restaurants || [],
+        mealPicks: state.mealPicks || {},
+        claims: state.claims || {},
+      };
       state = { ...state, dirty: false };
       persist();
-      const res = await call({
-        action: 'saveState',
-        updatedAt: state.updatedAt,
-        state: {
-          log: state.log,
-          live: state.live,
-          undo: state.undo,
-          redo: state.redo,
-          restaurants: state.restaurants || [],
-          mealPicks: state.mealPicks || {},
-          claims: state.claims || {},
-        },
-      });
-      if (res.stale && res.state) adoptRemote(res);
+      const res = await call({ action: 'saveState', updatedAt: state.updatedAt, state: body });
+      if (res.stale && res.state) {
+        adoptRemote(res);
+        // The other phone won the lineup, but a result we already stamped has to stay.
+        if (!state.dirty) {
+          const remote = await pullRemote();
+          const merged = unionLog(state.log, sentLog, remote ? sheetDates(remote.days) : null);
+          if (merged !== state.log) {
+            if (++restored > 3) throw new Error('Results are still catching up');
+            commit({ log: merged });
+          }
+        }
+      }
     }
     setSync({ status: 'idle', error: '' });
   } catch (err) {

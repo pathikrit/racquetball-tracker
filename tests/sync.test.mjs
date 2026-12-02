@@ -229,3 +229,106 @@ test('a new Eastern Time day deals the same players a fresh lineup', () => {
   assert.equal(S.dayHistory().length > 0, true, "today's results stay put");
   assert.equal(S.rollDay('2099-04-02'), false);
 });
+
+const doubles = (t) => ({
+  sides: [
+    ['Rick', 'Nate'],
+    ['Leo', 'Linh'],
+  ],
+  out: [],
+  win: 0,
+  t,
+});
+
+test('a lineup save sends a result this phone has not pulled', async () => {
+  await settle();
+  const date = '2026-08-15';
+  const history = [doubles(Date.parse('2026-12-02T00:19:57.720Z'))];
+  const { days, matches } = L.dayRows(date, history, '2026-12-02T00:19:57.720Z');
+  backend.post({ action: 'stamp', session: date, days, matches });
+  const remote = backend.get().state;
+  backend.post({
+    action: 'saveState',
+    updatedAt: remote.updatedAt - 1,
+    state: { ...remote.data, log: { ...remote.data.log, [date]: history } },
+  });
+  assert.equal(backend.get().state.data.log[date].length, 1);
+
+  const orig = globalThis.fetch;
+  const saves = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    if (opts.method === 'POST') {
+      const body = JSON.parse(opts.body);
+      if (body.action === 'saveState') saves.push(body);
+    }
+    return orig(url, opts);
+  };
+  try {
+    S.togglePlayer('Rick');
+    await settle();
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.ok(
+    saves.some((body) => body.state.log[date]?.length === 1),
+    'the save includes the doubles result this phone had not pulled',
+  );
+  const day = S.allDays().find((d) => d.date === date);
+  const score = (name) => day.rows.find((r) => r.player === name).score;
+  assert.equal(score('Rick'), 3);
+  assert.equal(score('Nate'), 3);
+  assert.equal(score('Leo'), -3);
+  assert.equal(score('Linh'), -3);
+  assert.equal(L.formatTimeET(S.dayHistory(date)[0].t, 'hhmm'), '19:19');
+});
+
+test('a newer lineup save keeps a doubles result that is still on the sheet', () => {
+  const date = '2026-08-15';
+  const remote = backend.get().state;
+  const log = { ...remote.data.log };
+  delete log[date];
+  const res = backend.post({
+    action: 'saveState',
+    updatedAt: remote.updatedAt + 60_000,
+    state: { ...remote.data, log, live: { present: ['Nate'], match: null, day: date } },
+  });
+  assert.equal(res.stale, true, 'the phone is told the result was kept');
+  assert.equal(res.state.data.log[date].length, 1);
+  assert.deepEqual(res.state.data.live.present, ['Nate']);
+  assert.equal(L.playerStats(res.state.data.log[date]).Rick.score, 3);
+  assert.equal(L.playerStats(res.state.data.log[date]).Leo.score, -3);
+});
+
+test('unstamping a day lets the next save drop it', () => {
+  const date = '2026-08-15';
+  backend.post({ action: 'unstamp', session: date });
+  const remote = backend.get().state;
+  const log = { ...remote.data.log };
+  delete log[date];
+  const res = backend.post({
+    action: 'saveState',
+    updatedAt: remote.updatedAt + 60_000,
+    state: { ...remote.data, log },
+  });
+  assert.equal(res.stale, undefined);
+  assert.equal(backend.get().state.data.log[date], undefined);
+});
+
+test('a stale save still adds a result that is already on the sheet', () => {
+  const date = '2026-08-16';
+  const history = [{ sides: [['Rick'], ['Nate'], ['Leo']], out: [], win: 0, t: 1 }];
+  const { days, matches } = L.dayRows(date, history);
+  backend.post({ action: 'stamp', session: date, days, matches });
+  const remote = backend.get().state;
+  const res = backend.post({
+    action: 'saveState',
+    updatedAt: remote.updatedAt - 1,
+    state: { ...remote.data, log: { ...remote.data.log, [date]: history } },
+  });
+  assert.equal(res.stale, true);
+  assert.equal(res.state.data.log[date][0].win, 0);
+  const stats = L.playerStats(res.state.data.log[date]);
+  assert.equal(stats.Rick.score, 6);
+  assert.equal(stats.Nate.score, -3);
+  assert.equal(stats.Leo.score, -3);
+});

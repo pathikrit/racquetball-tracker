@@ -21,6 +21,55 @@ const TABS = {
 };
 const CHUNK = 45000;
 
+function dayKey_(value) {
+  if (value instanceof Date) return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(value || '');
+}
+
+function sheetMatchDates_() {
+  const dates = {};
+  rows_('Matches').forEach((row) => {
+    const date = dayKey_(row[0]);
+    if (date) dates[date] = true;
+  });
+  return dates;
+}
+
+function copyState_(data, log) {
+  const next = {};
+  Object.keys(data || {}).forEach((key) => {
+    next[key] = data[key];
+  });
+  next.log = log;
+  return next;
+}
+
+/**
+ * `primary` wins for a day both logs have. A day only in `extra` stays when the
+ * Matches tab still has it, so a lineup save from a phone that has not pulled
+ * cannot drop a result. Deleting a day removes those rows first, and then it goes.
+ */
+function unionLog_(primary, extra) {
+  const base = (primary && primary.log) || {};
+  const add = (extra && extra.log) || {};
+  const onSheet = sheetMatchDates_();
+  const log = {};
+  let added = false;
+  Object.keys(base).forEach((date) => {
+    if (base[date] && base[date].length) log[date] = base[date];
+  });
+  Object.keys(add).forEach((date) => {
+    if (log[date] || !(add[date] && add[date].length) || !onSheet[date]) return;
+    log[date] = add[date];
+    added = true;
+  });
+  return added ? log : base;
+}
+
+function sameLog_(a, b) {
+  return JSON.stringify(a || {}) === JSON.stringify(b || {});
+}
+
 function doGet() {
   return out_(readAll_());
 }
@@ -33,8 +82,22 @@ function doPost(e) {
     switch (req.action) {
       case 'saveState': {
         const cur = readState_();
-        if (cur.updatedAt > req.updatedAt) return out_({ ok: true, stale: true, state: cur });
-        writeState_(req.updatedAt, req.state);
+        const incoming = req.state || {};
+        // An older phone keeps the newer lineup, and still contributes a result
+        // the newer phone has not seen.
+        if (cur.updatedAt > req.updatedAt) {
+          const log = unionLog_(cur.data, incoming);
+          if (!sameLog_(log, cur.data && cur.data.log)) writeState_(cur.updatedAt, copyState_(cur.data, log));
+          return out_({ ok: true, stale: true, state: readState_() });
+        }
+        const log = unionLog_(incoming, cur.data);
+        // Tell the writer when a result was kept, so its copy of the log catches up.
+        // The bumped time is what makes that phone adopt the merged log.
+        if (!sameLog_(log, incoming.log)) {
+          writeState_(Math.max(cur.updatedAt, req.updatedAt) + 1, copyState_(incoming, log));
+          return out_({ ok: true, stale: true, state: readState_() });
+        }
+        writeState_(req.updatedAt, incoming);
         return out_({ ok: true });
       }
       case 'stamp':
