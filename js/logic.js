@@ -1,5 +1,7 @@
 // Pure lineup logic. No DOM, no storage; `rng` is injectable for tests.
 
+import { SCORE } from './config.js';
+
 export const DEFAULT_ROSTER = ['Rick', 'Leo', 'Linh', 'Nate', 'Doug'];
 export const MAX_ON_COURT = 4;
 
@@ -431,12 +433,17 @@ export function newSession() {
 export const modeOf = (sides) =>
   !sides ? '' : sides.length === 3 ? '3way' : sides[0].length === 2 ? '2v2' : '1v1';
 
+const scoreRow = (sides) => {
+  const mode = modeOf(sides);
+  if (mode === '3way') return SCORE.triples;
+  if (mode === '2v2') return SCORE.doubles;
+  return SCORE.singles;
+};
+
 /** Points one player gains or loses for a match. Sitters are not on a side. */
 export const pointsFor = (m, won) => {
-  const mode = modeOf(m.sides);
-  if (mode === '2v2') return won ? 3 : -3;
-  if (mode === '3way') return won ? 6 : -3;
-  return won ? 4 : -4;
+  const row = scoreRow(m.sides);
+  return won ? row.win : row.loss;
 };
 
 export const winnersOf = (m) => m.sides[m.win];

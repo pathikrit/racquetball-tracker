@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadAppsScript } from './fake-apps-script.mjs';
 import * as L from '../js/logic.js';
+import { SCORE } from '../js/config.js';
 
 const API = 'https://script.google.com/macros/s/fake/exec';
 const backend = loadAppsScript();
@@ -275,10 +276,10 @@ test('a lineup save sends a result this phone has not pulled', async () => {
   );
   const day = S.allDays().find((d) => d.date === date);
   const score = (name) => day.rows.find((r) => r.player === name).score;
-  assert.equal(score('Rick'), 3);
-  assert.equal(score('Nate'), 3);
-  assert.equal(score('Leo'), -3);
-  assert.equal(score('Linh'), -3);
+  assert.equal(score('Rick'), SCORE.doubles.win);
+  assert.equal(score('Nate'), SCORE.doubles.win);
+  assert.equal(score('Leo'), SCORE.doubles.loss);
+  assert.equal(score('Linh'), SCORE.doubles.loss);
   assert.equal(L.formatTimeET(S.dayHistory(date)[0].t, 'hhmm'), '19:19');
 });
 
@@ -295,8 +296,8 @@ test('a newer lineup save keeps a doubles result that is still on the sheet', ()
   assert.equal(res.stale, true, 'the phone is told the result was kept');
   assert.equal(res.state.data.log[date].length, 1);
   assert.deepEqual(res.state.data.live.present, ['Nate']);
-  assert.equal(L.playerStats(res.state.data.log[date]).Rick.score, 3);
-  assert.equal(L.playerStats(res.state.data.log[date]).Leo.score, -3);
+  assert.equal(L.playerStats(res.state.data.log[date]).Rick.score, SCORE.doubles.win);
+  assert.equal(L.playerStats(res.state.data.log[date]).Leo.score, SCORE.doubles.loss);
 });
 
 test('unstamping a day lets the next save drop it', () => {
@@ -328,7 +329,7 @@ test('a stale save still adds a result that is already on the sheet', () => {
   assert.equal(res.stale, true);
   assert.equal(res.state.data.log[date][0].win, 0);
   const stats = L.playerStats(res.state.data.log[date]);
-  assert.equal(stats.Rick.score, 6);
-  assert.equal(stats.Nate.score, -3);
-  assert.equal(stats.Leo.score, -3);
+  assert.equal(stats.Rick.score, SCORE.triples.win);
+  assert.equal(stats.Nate.score, SCORE.triples.loss);
+  assert.equal(stats.Leo.score, SCORE.triples.loss);
 });

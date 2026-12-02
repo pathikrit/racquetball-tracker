@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
+import { SCORE } from '../js/config.js';
 
 function seeded(seed = 1) {
   let s = seed >>> 0;
@@ -579,7 +580,12 @@ test('dayRows and aggregate produce the per-day rows and period totals', () => {
   );
 });
 
-test('points: +4/-4 in singles, +3/-3 in doubles, +6/-3 in triples, sitters unchanged', () => {
+test('points: triples +4/−2, singles +3/−3, doubles +2/−2, sitters unchanged', () => {
+  assert.deepEqual(SCORE, {
+    triples: { win: 4, loss: -2 },
+    singles: { win: 3, loss: -3 },
+    doubles: { win: 2, loss: -2 },
+  });
   const dbl = L.playerStats([
     {
       sides: [
@@ -591,28 +597,28 @@ test('points: +4/-4 in singles, +3/-3 in doubles, +6/-3 in triples, sitters unch
       t: 0,
     },
   ]);
-  assert.equal(dbl.A.score, 3);
-  assert.equal(dbl.B.score, 3);
-  assert.equal(dbl.C.score, -3);
-  assert.equal(dbl.D.score, -3);
+  assert.equal(dbl.A.score, SCORE.doubles.win);
+  assert.equal(dbl.B.score, SCORE.doubles.win);
+  assert.equal(dbl.C.score, SCORE.doubles.loss);
+  assert.equal(dbl.D.score, SCORE.doubles.loss);
   assert.equal(dbl.E.score, 0);
   assert.equal(dbl.E.played, 0);
 
   const singleMatch = { sides: [['A'], ['B']], out: [], win: 1, t: 0 };
   const single = L.playerStats([singleMatch]);
-  assert.equal(single.A.score, -4);
-  assert.equal(single.B.score, 4);
-  assert.equal(L.pointsFor(singleMatch, false), -4);
-  assert.equal(L.pointsFor(singleMatch, true), 4);
+  assert.equal(single.A.score, SCORE.singles.loss);
+  assert.equal(single.B.score, SCORE.singles.win);
+  assert.equal(L.pointsFor(singleMatch, false), SCORE.singles.loss);
+  assert.equal(L.pointsFor(singleMatch, true), SCORE.singles.win);
 
   const triple = [{ sides: [['A'], ['B'], ['C']], out: [], win: 0, t: 0 }];
   const cut = L.playerStats(triple);
   assert.equal(cut.A.score, L.pointsFor(triple[0], true));
-  assert.equal(L.pointsFor(triple[0], true), 6);
-  assert.equal(L.pointsFor(triple[0], false), -3);
-  assert.equal(cut.A.score, 6);
-  assert.equal(cut.B.score, -3);
-  assert.equal(cut.C.score, -3);
+  assert.equal(L.pointsFor(triple[0], true), SCORE.triples.win);
+  assert.equal(L.pointsFor(triple[0], false), SCORE.triples.loss);
+  assert.equal(cut.A.score, SCORE.triples.win);
+  assert.equal(cut.B.score, SCORE.triples.loss);
+  assert.equal(cut.C.score, SCORE.triples.loss);
   assert.deepEqual(L.dayStars(triple), { crown: 'A', poop: null });
   assert.deepEqual(L.dayStars([...triple, { sides: [['B'], ['A'], ['C']], out: [], win: 0, t: 0 }]), {
     crown: null,
@@ -634,21 +640,21 @@ test('crown is the unique high score and poop is the unique low score', () => {
     m(['A', 'C'], ['B', 'E'], 0, ['D']),
     m(['A', 'E'], ['C', 'D'], 1, ['B']),
   ];
-  // Scores: A +3, B 0, C +3, D 0, E -6. The high score is tied, so no crown.
+  // Scores: A +2, B 0, C +2, D 0, E -4. The high score is tied, so no crown.
   assert.deepEqual(L.dayStars(h), { crown: null, poop: 'E' });
-  // Scores: A +6, B -3, C +3, D +3, E -9.
+  // Scores: A +4, B -2, C +2, D +2, E -6.
   assert.deepEqual(L.dayStars([...h, m(['A', 'D'], ['B', 'E'], 0, ['C'])]), { crown: 'A', poop: 'E' });
-  // Scores: A +6, B -3, C +3, D -9, E +3.
+  // Scores: A +4, B -2, C +2, D -6, E +2.
   const h3 = [
     m(['A', 'B'], ['C', 'D'], 0),
     m(['A', 'C'], ['B', 'D'], 0),
     m(['C', 'E'], ['B', 'D'], 0, ['A']),
   ];
   assert.deepEqual(L.dayStars(h3), { crown: 'A', poop: 'D' });
-  // Scores: A 0, B 0, C 0, D -3, E +3.
+  // Scores: A 0, B 0, C 0, D -2, E +2.
   const h4 = [m(['A', 'B'], ['C', 'D'], 0, ['E']), m(['C', 'E'], ['A', 'B'], 0, ['D'])];
   assert.deepEqual(L.dayStars(h4), { crown: 'E', poop: 'D' });
-  // E sat both games. Scores among those who played: A +6, B 0, C 0, D -6.
+  // E sat both games. Scores among those who played: A +4, B 0, C 0, D -4.
   const satAll = [m(['A', 'B'], ['C', 'D'], 0, ['E']), m(['A', 'C'], ['B', 'D'], 0, ['E'])];
   assert.deepEqual(L.dayStars(satAll), { crown: 'A', poop: 'D' });
   // A record with no games played cannot take a mark, even with a wild win-loss line.
