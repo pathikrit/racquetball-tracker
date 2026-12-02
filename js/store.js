@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { DEFAULT_API_URL } from './config.js';
+import { DEFAULT_API_URL, SHEET_ID } from './config.js';
 
 const STATE_KEY = 'rb.state.v1';
 const UNDO_LIMIT = 100;
@@ -42,6 +42,7 @@ function blank() {
     undo: [],
     redo: [],
     legacy: [],
+    score: null,
     updatedAt: 0,
     pending: [],
     dirty: false,
@@ -289,7 +290,7 @@ function legacyMatches(rows) {
 /** Every day with results, newest first: { date, rows (per player), history (null for legacy), matches }. */
 export function allDays() {
   const days = Object.entries(state.log).map(([date, history]) => {
-    const stats = L.playerStats(history);
+    const stats = L.playerStats(history, [], state.score);
     return {
       date,
       history,
@@ -446,6 +447,21 @@ async function foldSheetResults() {
   emit();
 }
 
+const SCORE_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Score`;
+
+/** The Score tab is the point table. A failed read leaves the last table in place. */
+async function refreshScore() {
+  try {
+    const res = await fetch(`${SCORE_URL}&t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const score = L.scoreFromCsv(await res.text());
+    if (!score || JSON.stringify(score) === JSON.stringify(state.score)) return;
+    state = { ...state, score };
+    persist();
+    emit();
+  } catch {}
+}
+
 function adoptRemote(remote) {
   const next = {};
   const pendingSessions = (action) =>
@@ -459,6 +475,8 @@ function adoptRemote(remote) {
     ];
   }
   if (remote.roster?.length && !state.pending.some((p) => p.action === 'roster')) next.roster = remote.roster;
+  const score = L.cleanScore(remote.score);
+  if (score) next.score = score;
   const rs = remote.state;
   const data = rs?.data;
   if (data && rs.updatedAt > state.updatedAt && !state.dirty) {
@@ -485,9 +503,11 @@ export async function pull() {
   try {
     setSync({ status: 'syncing' });
     adoptRemote(await call());
+    await refreshScore();
     setSync({ status: 'idle', error: '' });
     if (state.dirty || state.pending.length) scheduleFlush(0);
   } catch (err) {
+    await refreshScore();
     setSync({ status: 'error', error: String(err.message || err) });
   }
 }

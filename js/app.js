@@ -226,11 +226,11 @@ function renderOut(live, history) {
 }
 
 function renderPlayers(live, history) {
-  const { roster } = S.getState();
+  const { roster, score } = S.getState();
   const played = history.flatMap((m) => [...m.sides.flat(), ...(m.out || [])]);
   const names = [...new Set([...roster, ...live.present, ...played])].sort(byName);
-  const stats = L.playerStats(history, names);
-  const stars = L.dayStars(history);
+  const stats = L.playerStats(history, names, score);
+  const stars = L.dayStars(history, score);
   const m = live.match;
   put(
     $('#players'),
@@ -373,11 +373,12 @@ function resultTime(m) {
 }
 
 function resultLine(m) {
+  const { score } = S.getState();
   const withDelta = (names, won) =>
     [...names]
       .sort(byName)
       .map((p) => {
-        const points = L.pointsFor(m, won);
+        const points = L.pointsFor(m, won, score);
         const tone = points < 0 ? 'down' : 'up';
         return `${esc(p)} <span class="delta ${tone}">${L.formatScore(points)}</span>`;
       })

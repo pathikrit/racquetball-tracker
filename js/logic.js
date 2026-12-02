@@ -1,7 +1,5 @@
 // Pure lineup logic. No DOM, no storage; `rng` is injectable for tests.
 
-import { SCORE } from './config.js';
-
 export const DEFAULT_ROSTER = ['Rick', 'Leo', 'Linh', 'Nate', 'Doug'];
 export const MAX_ON_COURT = 4;
 
@@ -433,16 +431,95 @@ export function newSession() {
 export const modeOf = (sides) =>
   !sides ? '' : sides.length === 3 ? '3way' : sides[0].length === 2 ? '2v2' : '1v1';
 
-const scoreRow = (sides) => {
-  const mode = modeOf(sides);
-  if (mode === '3way') return SCORE.triples;
-  if (mode === '2v2') return SCORE.doubles;
-  return SCORE.singles;
+const GAMES = ['triples', 'singles', 'doubles'];
+const GAME_NAME = {
+  triples: 'triples',
+  triple: 'triples',
+  '3way': 'triples',
+  singles: 'singles',
+  single: 'singles',
+  '1v1': 'singles',
+  doubles: 'doubles',
+  double: 'doubles',
+  '2v2': 'doubles',
 };
 
-/** Points one player gains or loses for a match. Sitters are not on a side. */
-export const pointsFor = (m, won) => {
-  const row = scoreRow(m.sides);
+const scoreNum = (value) => {
+  if (value == null) return NaN;
+  const text = String(value).trim().replace(/[−–—]/g, '-');
+  if (!text) return NaN;
+  return Number(text);
+};
+
+/** The three game rows from a Score-tab object. Incomplete tables are rejected. */
+export function cleanScore(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const game of GAMES) {
+    const win = scoreNum(raw[game]?.win);
+    const loss = scoreNum(raw[game]?.loss);
+    if (!Number.isFinite(win) || !Number.isFinite(loss)) return null;
+    out[game] = { win, loss };
+  }
+  return out;
+}
+
+const parseCsv = (text) => {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  const pushRow = () => {
+    row.push(cell);
+    cell = '';
+    if (row.some((value) => value !== '')) rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') {
+        if (src[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else quoted = false;
+      } else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && src[i + 1] === '\n') i++;
+      pushRow();
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) pushRow();
+  return rows;
+};
+
+/** Parse the Score tab's CSV export into { triples, singles, doubles }. */
+export function scoreFromCsv(text) {
+  const raw = {};
+  for (const record of parseCsv(text)) {
+    const game = GAME_NAME[String(record[0] || '').trim().toLowerCase()];
+    if (!game) continue;
+    raw[game] = { win: record[1], loss: record[2] };
+  }
+  return cleanScore(raw);
+}
+
+const scoreRow = (sides, score) => {
+  if (!score) return null;
+  const mode = modeOf(sides);
+  const game = mode === '3way' ? 'triples' : mode === '2v2' ? 'doubles' : 'singles';
+  return score[game] || null;
+};
+
+/** Points one player gains or loses for a match. Sitters are not on a side. `score` is the Score tab. */
+export const pointsFor = (m, won, score) => {
+  const row = scoreRow(m.sides, score);
+  if (!row) return 0;
   return won ? row.win : row.loss;
 };
 
@@ -454,7 +531,7 @@ const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const teamKey = (team) => [...team].sort().join('+');
 const matchupKey = (sides) => sides.map(teamKey).sort().join(' v ');
 
-export function playerStats(history, names = []) {
+export function playerStats(history, names = [], score) {
   const s = {};
   const get = (n) => (s[n] ??= { played: 0, wins: 0, losses: 0, out: 0, score: 0 });
   names.forEach(get);
@@ -466,7 +543,7 @@ export function playerStats(history, names = []) {
         r.played++;
         if (won) r.wins++;
         else r.losses++;
-        r.score += pointsFor(m, won);
+        r.score += pointsFor(m, won, score);
       }),
     );
     (m.out || []).forEach((p) => get(p).out++);
@@ -768,8 +845,8 @@ export function formatScore(n) {
  * Only someone who played at least one game is eligible. A tie for either
  * names no one. Someone who would hold both keeps only the crown.
  */
-export const dayStars = (history) =>
-  starsOf(Object.entries(playerStats(history)).map(([player, r]) => ({ player, ...r })));
+export const dayStars = (history, score) =>
+  starsOf(Object.entries(playerStats(history, [], score)).map(([player, r]) => ({ player, ...r })));
 
 /** Same as dayStars, from per-player totals ({ player, played, score } or wins and losses). */
 export function starsOf(records) {

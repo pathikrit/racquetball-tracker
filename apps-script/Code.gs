@@ -5,7 +5,7 @@
  * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  * Paste the /exec URL into the app's settings.
  *
- * GET  -> { ok, state: {updatedAt, data}, roster: [...], days: [...] }
+ * GET  -> { ok, state: {updatedAt, data}, roster: [...], days: [...], score: { triples, singles, doubles } }
  * POST (text/plain JSON body) with action:
  *   saveState { updatedAt, state }   results by day, live lineup + undo stack (State tab, chunked)
  *   stamp     { session, days, matches }  write one day's rows (replaces rows of the same session/date)
@@ -17,7 +17,26 @@ const TABS = {
   Days: ['Date', 'Session', 'Player', 'Played', 'Wins', 'Losses', 'SatOut', 'StampedAt'],
   Matches: ['Date', 'Session', 'Match', 'Mode', 'Side1', 'Side2', 'Side3', 'Winner', 'SatOut', 'Time'],
   Players: ['Name'],
+  Score: ['Game', 'Each winner', 'Each loser'],
   State: [0, 'Live session JSON (A1 = updated-at ms, A2:A = JSON chunks). Managed by the app, do not edit.'],
+};
+
+// Written only when the Score tab has no rows yet. After that, the tab is what the app reads.
+const SCORE_SEED = [
+  ['triples', 4, -2],
+  ['singles', 3, -3],
+  ['doubles', 2, -2],
+];
+const SCORE_GAME = {
+  triples: 'triples',
+  triple: 'triples',
+  '3way': 'triples',
+  singles: 'singles',
+  single: 'singles',
+  '1v1': 'singles',
+  doubles: 'doubles',
+  double: 'doubles',
+  '2v2': 'doubles',
 };
 const CHUNK = 45000;
 
@@ -140,6 +159,32 @@ function tab_(name) {
   return sh;
 }
 
+function scoreNum_(value) {
+  if (value === '' || value == null) return null;
+  const n = typeof value === 'number' ? value : Number(String(value).trim().replace(/[−–—]/g, '-'));
+  return Number.isFinite(n) ? n : null;
+}
+
+function readScore_() {
+  const sh = tab_('Score');
+  if (sh.getLastRow() < 2) sh.getRange(2, 1, SCORE_SEED.length, 3).setValues(SCORE_SEED);
+  const score = {};
+  rows_('Score').forEach((r) => {
+    const game =
+      SCORE_GAME[
+        String(r[0] || '')
+          .trim()
+          .toLowerCase()
+      ];
+    if (!game) return;
+    const win = scoreNum_(r[1]);
+    const loss = scoreNum_(r[2]);
+    if (win == null || loss == null) return;
+    score[game] = { win: win, loss: loss };
+  });
+  return score;
+}
+
 function readAll_() {
   const tz = Session.getScriptTimeZone();
   const days = rows_('Days').map((r) => ({
@@ -154,7 +199,7 @@ function readAll_() {
   const roster = rows_('Players')
     .map((r) => String(r[0]).trim())
     .filter(String);
-  return { ok: true, state: readState_(), roster: roster, days: days };
+  return { ok: true, state: readState_(), roster: roster, days: days, score: readScore_() };
 }
 
 function rows_(name) {

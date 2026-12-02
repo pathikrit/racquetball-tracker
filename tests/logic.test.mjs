@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
-import { SCORE } from '../js/config.js';
+
+const TABLE = {
+  triples: { win: 4, loss: -2 },
+  singles: { win: 3, loss: -3 },
+  doubles: { win: 2, loss: -2 },
+};
+const scoredStars = (history) => L.dayStars(history, TABLE);
 
 function seeded(seed = 1) {
   let s = seed >>> 0;
@@ -580,47 +586,66 @@ test('dayRows and aggregate produce the per-day rows and period totals', () => {
   );
 });
 
-test('points: triples +4/−2, singles +3/−3, doubles +2/−2, sitters unchanged', () => {
-  assert.deepEqual(SCORE, {
-    triples: { win: 4, loss: -2 },
-    singles: { win: 3, loss: -3 },
-    doubles: { win: 2, loss: -2 },
-  });
-  const dbl = L.playerStats([
-    {
-      sides: [
-        ['A', 'B'],
-        ['C', 'D'],
-      ],
-      out: ['E'],
-      win: 0,
-      t: 0,
-    },
-  ]);
-  assert.equal(dbl.A.score, SCORE.doubles.win);
-  assert.equal(dbl.B.score, SCORE.doubles.win);
-  assert.equal(dbl.C.score, SCORE.doubles.loss);
-  assert.equal(dbl.D.score, SCORE.doubles.loss);
+test('points come from the score table, including a Score-tab export', () => {
+  const csv = '"Game","Each winner","Each loser"\n"triples","4","-2"\n"singles","3","-3"\n"doubles","2","−2"\n';
+  assert.deepEqual(L.scoreFromCsv(csv), TABLE);
+  assert.equal(L.scoreFromCsv('Game,Win,Loss\ntriples,4,-2\n'), null);
+  assert.equal(L.pointsFor({ sides: [['A'], ['B']], win: 0 }, true, null), 0);
+
+  const other = {
+    triples: { win: 10, loss: -5 },
+    singles: { win: 1, loss: -1 },
+    doubles: { win: 7, loss: -7 },
+  };
+  const dbl = L.playerStats(
+    [
+      {
+        sides: [
+          ['A', 'B'],
+          ['C', 'D'],
+        ],
+        out: ['E'],
+        win: 0,
+        t: 0,
+      },
+    ],
+    [],
+    TABLE,
+  );
+  assert.equal(dbl.A.score, TABLE.doubles.win);
+  assert.equal(dbl.B.score, TABLE.doubles.win);
+  assert.equal(dbl.C.score, TABLE.doubles.loss);
+  assert.equal(dbl.D.score, TABLE.doubles.loss);
   assert.equal(dbl.E.score, 0);
   assert.equal(dbl.E.played, 0);
+  const doublesMatch = {
+    sides: [
+      ['A', 'B'],
+      ['C', 'D'],
+    ],
+    win: 0,
+  };
+  assert.equal(L.pointsFor(doublesMatch, true, other), other.doubles.win);
 
   const singleMatch = { sides: [['A'], ['B']], out: [], win: 1, t: 0 };
-  const single = L.playerStats([singleMatch]);
-  assert.equal(single.A.score, SCORE.singles.loss);
-  assert.equal(single.B.score, SCORE.singles.win);
-  assert.equal(L.pointsFor(singleMatch, false), SCORE.singles.loss);
-  assert.equal(L.pointsFor(singleMatch, true), SCORE.singles.win);
+  const single = L.playerStats([singleMatch], [], TABLE);
+  assert.equal(single.A.score, TABLE.singles.loss);
+  assert.equal(single.B.score, TABLE.singles.win);
+  assert.equal(L.pointsFor(singleMatch, false, TABLE), TABLE.singles.loss);
+  assert.equal(L.pointsFor(singleMatch, true, TABLE), TABLE.singles.win);
+  assert.equal(L.pointsFor(singleMatch, true, other), other.singles.win);
 
   const triple = [{ sides: [['A'], ['B'], ['C']], out: [], win: 0, t: 0 }];
-  const cut = L.playerStats(triple);
-  assert.equal(cut.A.score, L.pointsFor(triple[0], true));
-  assert.equal(L.pointsFor(triple[0], true), SCORE.triples.win);
-  assert.equal(L.pointsFor(triple[0], false), SCORE.triples.loss);
-  assert.equal(cut.A.score, SCORE.triples.win);
-  assert.equal(cut.B.score, SCORE.triples.loss);
-  assert.equal(cut.C.score, SCORE.triples.loss);
-  assert.deepEqual(L.dayStars(triple), { crown: 'A', poop: null });
-  assert.deepEqual(L.dayStars([...triple, { sides: [['B'], ['A'], ['C']], out: [], win: 0, t: 0 }]), {
+  const cut = L.playerStats(triple, [], TABLE);
+  assert.equal(cut.A.score, L.pointsFor(triple[0], true, TABLE));
+  assert.equal(L.pointsFor(triple[0], true, TABLE), TABLE.triples.win);
+  assert.equal(L.pointsFor(triple[0], false, TABLE), TABLE.triples.loss);
+  assert.equal(L.pointsFor(triple[0], true, other), other.triples.win);
+  assert.equal(cut.A.score, TABLE.triples.win);
+  assert.equal(cut.B.score, TABLE.triples.loss);
+  assert.equal(cut.C.score, TABLE.triples.loss);
+  assert.deepEqual(scoredStars(triple), { crown: 'A', poop: null });
+  assert.deepEqual(scoredStars([...triple, { sides: [['B'], ['A'], ['C']], out: [], win: 0, t: 0 }]), {
     crown: null,
     poop: 'C',
   });
@@ -641,22 +666,22 @@ test('crown is the unique high score and poop is the unique low score', () => {
     m(['A', 'E'], ['C', 'D'], 1, ['B']),
   ];
   // Scores: A +2, B 0, C +2, D 0, E -4. The high score is tied, so no crown.
-  assert.deepEqual(L.dayStars(h), { crown: null, poop: 'E' });
+  assert.deepEqual(scoredStars(h), { crown: null, poop: 'E' });
   // Scores: A +4, B -2, C +2, D +2, E -6.
-  assert.deepEqual(L.dayStars([...h, m(['A', 'D'], ['B', 'E'], 0, ['C'])]), { crown: 'A', poop: 'E' });
+  assert.deepEqual(scoredStars([...h, m(['A', 'D'], ['B', 'E'], 0, ['C'])]), { crown: 'A', poop: 'E' });
   // Scores: A +4, B -2, C +2, D -6, E +2.
   const h3 = [
     m(['A', 'B'], ['C', 'D'], 0),
     m(['A', 'C'], ['B', 'D'], 0),
     m(['C', 'E'], ['B', 'D'], 0, ['A']),
   ];
-  assert.deepEqual(L.dayStars(h3), { crown: 'A', poop: 'D' });
+  assert.deepEqual(scoredStars(h3), { crown: 'A', poop: 'D' });
   // Scores: A 0, B 0, C 0, D -2, E +2.
   const h4 = [m(['A', 'B'], ['C', 'D'], 0, ['E']), m(['C', 'E'], ['A', 'B'], 0, ['D'])];
-  assert.deepEqual(L.dayStars(h4), { crown: 'E', poop: 'D' });
+  assert.deepEqual(scoredStars(h4), { crown: 'E', poop: 'D' });
   // E sat both games. Scores among those who played: A +4, B 0, C 0, D -4.
   const satAll = [m(['A', 'B'], ['C', 'D'], 0, ['E']), m(['A', 'C'], ['B', 'D'], 0, ['E'])];
-  assert.deepEqual(L.dayStars(satAll), { crown: 'A', poop: 'D' });
+  assert.deepEqual(scoredStars(satAll), { crown: 'A', poop: 'D' });
   // A record with no games played cannot take a mark, even with a wild win-loss line.
   assert.deepEqual(
     L.starsOf([
@@ -681,6 +706,6 @@ test('crown is the unique high score and poop is the unique low score', () => {
   assert.deepEqual(L.starsOf([row('A', 5), row('B', 0), row('C', 0)]), { crown: 'A', poop: null });
   assert.deepEqual(L.starsOf([row('A', 1), row('B', 1), row('C', 1)]), { crown: null, poop: null });
   assert.deepEqual(L.starsOf([row('A', 4)]), { crown: null, poop: null });
-  assert.deepEqual(L.dayStars([m(['A', 'B'], ['C', 'D'], 0)]), { crown: null, poop: null });
-  assert.deepEqual(L.dayStars([]), { crown: null, poop: null });
+  assert.deepEqual(scoredStars([m(['A', 'B'], ['C', 'D'], 0)]), { crown: null, poop: null });
+  assert.deepEqual(scoredStars([]), { crown: null, poop: null });
 });
