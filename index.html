@@ -12,26 +12,13 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="stylesheet" href="css/styles.css?v=70" />
+    <link rel="stylesheet" href="css/styles.css?v=71" />
   </head>
   <body>
     <main>
       <header class="top">
-        <div class="day-nav">
-          <button class="btn" id="prevDay" title="Previous day with results" data-icon="left"></button>
-          <div class="day-label" id="dayLabel">
-            <span id="dayText"></span>
-            <input type="date" id="dayPick" aria-label="Pick a day" />
-          </div>
-          <button class="btn" id="nextDay" title="Next day, or today" data-icon="right"></button>
-        </div>
-        <div class="top-side">
-          <nav class="actions" aria-label="Actions">
-            <button class="btn" id="undoBtn" title="Undo last result change" data-icon="undo"></button>
-            <button class="btn" id="redoBtn" title="Redo" data-icon="redo" hidden></button>
-            <button class="btn" id="shuffleBtn" title="Reshuffle teams" data-icon="shuffle"></button>
-            <button class="btn" id="readBtn" title="Read only" aria-pressed="false" data-icon="eye"></button>
-          </nav>
+        <div class="brand-row">
+          <h1>Racquetball Tracker</h1>
           <div class="links">
             <a
               class="btn"
@@ -52,6 +39,22 @@
             <a class="version" id="buildLink" data-sha="__GIT_SHA__" hidden></a>
           </div>
         </div>
+        <div class="tool-row">
+          <div class="day-nav">
+            <button class="btn" id="prevDay" title="Previous day with results" data-icon="left"></button>
+            <div class="day-label" id="dayLabel">
+              <span id="dayText"></span>
+              <input type="date" id="dayPick" aria-label="Pick a day" />
+            </div>
+            <button class="btn" id="nextDay" title="Next day, or today" data-icon="right"></button>
+          </div>
+          <nav class="actions" aria-label="Actions">
+            <button class="btn" id="undoBtn" title="Undo last result change" data-icon="undo"></button>
+            <button class="btn" id="redoBtn" title="Redo" data-icon="redo" hidden></button>
+            <button class="btn" id="shuffleBtn" title="Reshuffle teams" data-icon="shuffle"></button>
+            <button class="btn" id="readBtn" title="Read only" aria-pressed="false" data-icon="eye"></button>
+          </nav>
+        </div>
       </header>
 
       <section id="court" class="match"></section>
@@ -61,8 +64,10 @@
 
       <div class="meal">
         <p id="mealText" class="meal-text">No restaurant yet</p>
+        <button type="button" class="btn text" id="mealMore" hidden>Show more</button>
         <button class="btn" id="mealBtn" title="Edit restaurants" data-icon="utensils"></button>
       </div>
+      <ul id="mealChoices" class="meal-more" hidden></ul>
 
       <section class="stats-sec" aria-label="Stats">
         <div class="stats-bar">
@@ -113,8 +118,6 @@
         <strong>Restaurants</strong>
         <button class="btn" data-close title="Close" data-icon="x"></button>
       </header>
-      <p class="meal-hint">Score 5 is highest and picked most often.</p>
-      <div id="mealWho"></div>
       <div id="mealList" class="roster"></div>
       <form id="mealForm" class="row">
         <input id="newMeal" placeholder="Add restaurant" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="mealSuggest" />
@@ -140,6 +143,6 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
       }
     </script>
-    <script type="module" src="js/app.js?v=70"></script>
+    <script type="module" src="js/app.js?v=71"></script>
   </body>
 </html>
