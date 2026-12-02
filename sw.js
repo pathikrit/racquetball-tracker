@@ -1,4 +1,4 @@
-const CACHE = 'lineup-v68';
+const CACHE = 'lineup-v69';
 const SHELL = [
   './',
   'index.html',
@@ -35,7 +35,7 @@ self.addEventListener('activate', (e) => {
 
 // Revalidate the shell on every load. GitHub Pages keeps files for 10 minutes, and a
 // new page with the previous script never finishes drawing. The cache is only the offline fallback.
-// Cross-origin requests (the Google Apps Script API) are never intercepted.
+// Cross-origin requests (the Apps Script API and the Score sheet) are never intercepted.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;

@@ -22,7 +22,7 @@ An installable web app (PWA) that picks fair, random lineups for 2v2 racquetball
 - Every result is saved under its date as soon as you tap the trophy beside a team. There's no end-of-day step: each day's rows in the sheet are rewritten automatically whenever that day changes.
 - The day picker at the top (‹ Today ›) chooses which day new results go to. Today is the Eastern Time date, so an evening game stays on that day. The arrows move between days that already have results, skipping empty ones, and the forward arrow can always come back to today even when today has no games yet. Tap the date to jump to any day, including one with no games yet. A past day is shown in gold.
 - Below the All/Year/Month stats, results are grouped by day, newest day first and newest result first. Only today starts expanded. Opening a day collapses the others, so one day is open at a time. Each result shows the time it was recorded, in Eastern Time, as `HH:MM`, and the score change beside each name, green for a gain (`+3` in singles, `+2` in doubles, `+4` in a triple) and orange for a loss (`-3` in singles, `-2` in doubles or a triple). The winning side of a doubles result is the first line, and `beat` with the other side is the second line. A triple stays on one line. Each day shows every player's score, colored from orange at the lowest to green at the highest. Use ⇄ to change a result's winner and × to delete it.
-- Singles score +3 for the winner and −3 for the loser. Doubles score +2 for each winner and −2 for each loser. A triple scores +4 for the winner and −2 for each of the other two. Sitting out does not change the score. The amounts are in [`js/config.js`](js/config.js).
+- Singles score +3 for the winner and −3 for the loser. Doubles score +2 for each winner and −2 for each loser. A triple scores +4 for the winner and −2 for each of the other two. Sitting out does not change the score. The amounts are on the sheet's `Score` tab. Change a cell and the app uses it the next time it syncs.
 - 👑 goes to the day's highest score and 💩 to the lowest. A tie for either gets nobody. On the player row the mark sits above that player's name. In a day's history it sits beside the name. Only a player who played at least one game can receive one.
 
 ## Buttons
@@ -50,6 +50,7 @@ The sheet has these tabs (set up already):
 - `Matches`: every match, keyed by date. The Time column is Eastern Time (24-hour).
 - `Monthly` and `Yearly`: per-player summaries built with `QUERY` formulas over `Days`.
 - `Players`: the roster.
+- `Score`: points for one player. The columns are Game, Each winner, and Each loser. The rows are `triples`, `singles`, and `doubles`. The winners and losers on a court sum to zero. The app reads this tab.
 - `State`: all results by day, the live lineup, and the undo and redo history (managed by the app). This is how several phones share the same session.
 
 Google doesn't allow anonymous writes to a sheet through its API, even when the sheet is world-editable. The app talks to an Apps Script web app bound to the sheet ([`apps-script/Code.gs`](apps-script/Code.gs)). Its URL is fixed in [`js/config.js`](js/config.js).

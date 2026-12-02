@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadAppsScript } from './fake-apps-script.mjs';
 import * as L from '../js/logic.js';
-import { SCORE } from '../js/config.js';
+
+const TABLE = {
+  triples: { win: 4, loss: -2 },
+  singles: { win: 3, loss: -3 },
+  doubles: { win: 2, loss: -2 },
+};
 
 const API = 'https://script.google.com/macros/s/fake/exec';
 const backend = loadAppsScript();
@@ -17,9 +22,21 @@ globalThis.location = { search: `?api=${encodeURIComponent(API)}`, pathname: '/'
 globalThis.history = { replaceState() {} };
 globalThis.document = { addEventListener() {}, visibilityState: 'visible' };
 globalThis.addEventListener = () => {};
+const scoreCsv = () => {
+  const sh = backend.sheets.get('Score');
+  if (!sh || sh.getLastRow() < 2) return '';
+  return sh
+    .getRange(1, 1, sh.getLastRow(), 3)
+    .getValues()
+    .map((row) => row.map((cell) => JSON.stringify(String(cell))).join(','))
+    .join('\n');
+};
+
 globalThis.fetch = async (url, opts = {}) => {
   if (!online) throw new TypeError('Failed to fetch');
-  assert.ok(String(url).startsWith(API));
+  const target = String(url);
+  if (target.includes('sheet=Score')) return { ok: true, status: 200, text: async () => scoreCsv() };
+  assert.ok(target.startsWith(API));
   const json = opts.method === 'POST' ? backend.post(JSON.parse(opts.body)) : backend.get();
   return { ok: true, status: 200, json: async () => json };
 };
@@ -276,10 +293,10 @@ test('a lineup save sends a result this phone has not pulled', async () => {
   );
   const day = S.allDays().find((d) => d.date === date);
   const score = (name) => day.rows.find((r) => r.player === name).score;
-  assert.equal(score('Rick'), SCORE.doubles.win);
-  assert.equal(score('Nate'), SCORE.doubles.win);
-  assert.equal(score('Leo'), SCORE.doubles.loss);
-  assert.equal(score('Linh'), SCORE.doubles.loss);
+  assert.equal(score('Rick'), TABLE.doubles.win);
+  assert.equal(score('Nate'), TABLE.doubles.win);
+  assert.equal(score('Leo'), TABLE.doubles.loss);
+  assert.equal(score('Linh'), TABLE.doubles.loss);
   assert.equal(L.formatTimeET(S.dayHistory(date)[0].t, 'hhmm'), '19:19');
 });
 
@@ -296,8 +313,8 @@ test('a newer lineup save keeps a doubles result that is still on the sheet', ()
   assert.equal(res.stale, true, 'the phone is told the result was kept');
   assert.equal(res.state.data.log[date].length, 1);
   assert.deepEqual(res.state.data.live.present, ['Nate']);
-  assert.equal(L.playerStats(res.state.data.log[date]).Rick.score, SCORE.doubles.win);
-  assert.equal(L.playerStats(res.state.data.log[date]).Leo.score, SCORE.doubles.loss);
+  assert.equal(L.playerStats(res.state.data.log[date], [], TABLE).Rick.score, TABLE.doubles.win);
+  assert.equal(L.playerStats(res.state.data.log[date], [], TABLE).Leo.score, TABLE.doubles.loss);
 });
 
 test('unstamping a day lets the next save drop it', () => {
@@ -328,8 +345,43 @@ test('a stale save still adds a result that is already on the sheet', () => {
   });
   assert.equal(res.stale, true);
   assert.equal(res.state.data.log[date][0].win, 0);
-  const stats = L.playerStats(res.state.data.log[date]);
-  assert.equal(stats.Rick.score, SCORE.triples.win);
-  assert.equal(stats.Nate.score, SCORE.triples.loss);
-  assert.equal(stats.Leo.score, SCORE.triples.loss);
+  const stats = L.playerStats(res.state.data.log[date], [], TABLE);
+  assert.equal(stats.Rick.score, TABLE.triples.win);
+  assert.equal(stats.Nate.score, TABLE.triples.loss);
+  assert.equal(stats.Leo.score, TABLE.triples.loss);
+});
+
+test('the app scores from the Score sheet when the script omits it', async () => {
+  const sh = backend.sheets.get('Score');
+  const values = sh.getRange(1, 1, sh.getLastRow(), 3).getValues();
+  const row = values.findIndex((r) => String(r[0]).toLowerCase() === 'triples');
+  assert.ok(row > 0);
+  sh.getRange(row + 1, 2).setValue(10);
+  sh.getRange(row + 1, 3).setValue(-5);
+  assert.equal(backend.get().score.triples.win, 10);
+
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const res = await orig(url, opts);
+    if (String(url).includes('sheet=Score')) return res;
+    const json = await res.json();
+    delete json.score;
+    return { ok: true, status: 200, json: async () => json };
+  };
+  try {
+    await S.pull();
+  } finally {
+    globalThis.fetch = orig;
+  }
+
+  assert.deepEqual(S.getState().score, {
+    triples: { win: 10, loss: -5 },
+    singles: { win: 3, loss: -3 },
+    doubles: { win: 2, loss: -2 },
+  });
+  const day = S.allDays().find((d) => d.date === '2026-08-16');
+  const score = (name) => day.rows.find((r) => r.player === name).score;
+  assert.equal(score('Rick'), 10);
+  assert.equal(score('Nate'), -5);
+  assert.equal(score('Leo'), -5);
 });
