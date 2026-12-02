@@ -12,7 +12,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="stylesheet" href="css/styles.css?v=66" />
+    <link rel="stylesheet" href="css/styles.css?v=70" />
   </head>
   <body>
     <main>
@@ -25,12 +25,33 @@
           </div>
           <button class="btn" id="nextDay" title="Next day, or today" data-icon="right"></button>
         </div>
-        <nav class="actions" aria-label="Actions">
-          <button class="btn" id="undoBtn" title="Undo last result change" data-icon="undo"></button>
-          <button class="btn" id="redoBtn" title="Redo" data-icon="redo" hidden></button>
-          <button class="btn" id="shuffleBtn" title="Reshuffle teams" data-icon="shuffle"></button>
-          <button class="btn" id="readBtn" title="Read only" aria-pressed="false" data-icon="eye"></button>
-        </nav>
+        <div class="top-side">
+          <nav class="actions" aria-label="Actions">
+            <button class="btn" id="undoBtn" title="Undo last result change" data-icon="undo"></button>
+            <button class="btn" id="redoBtn" title="Redo" data-icon="redo" hidden></button>
+            <button class="btn" id="shuffleBtn" title="Reshuffle teams" data-icon="shuffle"></button>
+            <button class="btn" id="readBtn" title="Read only" aria-pressed="false" data-icon="eye"></button>
+          </nav>
+          <div class="links">
+            <a
+              class="btn"
+              href="https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="WhatsApp group"
+              data-icon="whatsapp"
+            ></a>
+            <a
+              class="btn"
+              href="https://github.com/vtlinh/racquetball-tracker"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="GitHub repository"
+              data-icon="github"
+            ></a>
+            <a class="version" id="buildLink" data-sha="__GIT_SHA__" hidden></a>
+          </div>
+        </div>
       </header>
 
       <section id="court" class="match"></section>
@@ -63,6 +84,13 @@
     </main>
 
     <div id="toast" class="toast" role="status" hidden></div>
+
+    <dialog id="scoreDlg" class="ask score-help">
+      <div id="scoreHelp"></div>
+      <div class="ask-row">
+        <button type="button" class="btn text" data-score="close">Close</button>
+      </div>
+    </dialog>
 
     <dialog id="readDlg" class="ask">
       <p>Exit read-only mode?</p>
@@ -112,6 +140,6 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
       }
     </script>
-    <script type="module" src="js/app.js?v=66"></script>
+    <script type="module" src="js/app.js?v=70"></script>
   </body>
 </html>

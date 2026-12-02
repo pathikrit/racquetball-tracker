@@ -29,6 +29,9 @@ jobs:
         run: |
           mkdir -p _site
           cp -r index.html manifest.webmanifest sw.js css js icons apps-script _site/
+          sha="${GITHUB_SHA:-$(git rev-parse HEAD)}"
+          short=$(printf '%s' "$sha" | cut -c1-7)
+          sed -i "s/__GIT_SHA__/${sha}/g; s/__GIT_SHORT__/${short}/g" _site/index.html
           touch _site/.nojekyll
       - name: Push to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4

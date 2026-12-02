@@ -833,6 +833,138 @@ export function aggregate(rows, prefix) {
 
 export const winPct = (r) => (r.played ? r.wins / r.played : 0);
 
+/** Wins over games played, with the win percent. No games is an en dash. */
+export function formatRecord(wins, played) {
+  const w = +wins || 0;
+  const p = +played || 0;
+  if (!p) return '–';
+  return `${w}/${p} (${Math.round((w / p) * 100)}%)`;
+}
+
+const blankMode = () => ({ wins: 0, played: 0 });
+const MODE_KEY = { '1v1': 'singles', '2v2': 'doubles', '3way': 'triples' };
+
+/**
+ * Per player for the stats table. Match logs fill Singles, Doubles, and Triples.
+ * A day with no log still counts toward Total and Score.
+ */
+export function matchTotals(days, score) {
+  const by = {};
+  const get = (player) =>
+    (by[player] ??= {
+      player,
+      played: 0,
+      wins: 0,
+      losses: 0,
+      score: 0,
+      singles: blankMode(),
+      doubles: blankMode(),
+      triples: blankMode(),
+    });
+  for (const day of days || []) {
+    if (Array.isArray(day.history)) {
+      for (const m of day.history) {
+        const mode = MODE_KEY[modeOf(m.sides)];
+        m.sides.forEach((side, i) => {
+          const won = i === m.win;
+          for (const p of side) {
+            const r = get(p);
+            r.played++;
+            if (won) r.wins++;
+            else r.losses++;
+            r.score += pointsFor(m, won, score);
+            if (!mode) continue;
+            r[mode].played++;
+            if (won) r[mode].wins++;
+          }
+        });
+        for (const p of m.out || []) get(p);
+      }
+    } else {
+      for (const row of day.rows || []) {
+        if (!row?.player) continue;
+        const r = get(row.player);
+        r.played += +row.played || 0;
+        r.wins += +row.wins || 0;
+        r.losses += +row.losses || 0;
+        r.score += row.score != null ? +row.score : (+row.wins || 0) - (+row.losses || 0);
+      }
+    }
+  }
+  return Object.values(by);
+}
+
+/** The day an arrow may open. Forward can land on today. It does not pass today or the first result. */
+export function neighborDate(date, dates, dir, today) {
+  const played = [...new Set((dates || []).filter(Boolean))].sort();
+  if (dir < 0) return played.filter((d) => d < date).at(-1) || '';
+  const next = played.find((d) => d > date && d <= today);
+  if (next) return next;
+  if (date < today) return today;
+  return '';
+}
+
+/** Keep a year or month offset inside the first result period and the current period. */
+export function clampPeriodOffset(scope, offset, today, firstDate) {
+  const n = Number(offset) || 0;
+  if (scope !== 'year' && scope !== 'month') return 0;
+  const [year, month] = String(today).split('-').map(Number);
+  if (!year || !month) return 0;
+  const first = firstDate && firstDate <= today ? firstDate : today;
+  if (scope === 'year') {
+    const min = Number(first.slice(0, 4));
+    const y = Math.min(year, Math.max(min, year + n));
+    return y - year;
+  }
+  const [fy, fm] = first.split('-').map(Number);
+  const min = fy * 12 + (fm - 1);
+  const max = year * 12 + (month - 1);
+  const index = Math.min(max, Math.max(min, max + n));
+  return index - max;
+}
+
+/** The 4 / 3 / 2 table, used when the sheet has not loaded. */
+export const STANDARD_SCORE = {
+  triples: { win: 4, loss: -2 },
+  singles: { win: 3, loss: -3 },
+  doubles: { win: 2, loss: -2 },
+};
+
+const pointWords = (n) => {
+  const v = Math.abs(Number(n));
+  const text = Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
+  return `${text} point${v === 1 ? '' : 's'}`;
+};
+
+/** Short scoring notes for the Score info control. */
+export function scoreReasons(score) {
+  const table = cleanScore(score) || STANDARD_SCORE;
+  const t = table.triples;
+  const s = table.singles;
+  const d = table.doubles;
+  const ratio = d.win ? t.win / d.win : NaN;
+  const cap =
+    ratio === 2
+      ? 'A triples win is 2 times a doubles win.'
+      : ratio < 2
+        ? 'A triples win is less than 2 times a doubles win.'
+        : 'A triples win is more than 2 times a doubles win.';
+  const values = [t.win, t.loss, s.win, s.loss, d.win, d.loss];
+  const lines = [
+    'Each game has a total of 0 points.',
+    'The winners get points. The losers lose the same number of points.',
+    'When two players lose, each loser loses the same number of points.',
+    `Triples: the winner gets ${pointWords(t.win)}. Each loser loses ${pointWords(t.loss)}.`,
+    `Singles: the winner gets ${pointWords(s.win)}. The loser loses ${pointWords(s.loss)}.`,
+    `Doubles: each winner gets ${pointWords(d.win)}. Each loser loses ${pointWords(d.loss)}.`,
+    'Triples is harder than singles. Singles is harder than doubles.',
+    cap,
+  ];
+  if (values.every((n) => Number.isInteger(Number(n)))) lines.push('All point values are whole numbers.');
+  lines.push('A player who sits out gets 0 points.');
+  return lines;
+}
+
 /** Signed points, with a plus on positive totals. Halves stay one decimal. */
 export function formatScore(n) {
   const v = Math.round(+n * 10) / 10;

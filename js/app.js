@@ -87,6 +87,7 @@ const nameBtn = (name, cls = '') => {
 // ---- render ----------------------------------------------------------------
 
 function render() {
+  hideTip();
   const { live } = S.getState();
   const history = S.dayHistory();
   renderDay();
@@ -96,6 +97,7 @@ function render() {
   renderPlayers(live, history);
   renderStats();
   renderMeal();
+  instantTips();
 }
 
 /** Dates that have at least one recorded match, oldest first. Empty days are skipped. */
@@ -107,15 +109,9 @@ function playedDates() {
 }
 
 /** The nearest played day before the day on screen, or the next played day.
-    The forward arrow can also land on today when today has no games yet. */
+    The forward arrow can also land on today. It does not pass today or the first result. */
 function neighborDay(dir) {
-  const date = S.getViewDate();
-  const dates = playedDates();
-  if (dir < 0) return dates.filter((d) => d < date).at(-1);
-  const next = dates.find((d) => d > date);
-  const today = L.localDate();
-  if (!next && date < today) return today;
-  return next;
+  return L.neighborDate(S.getViewDate(), playedDates(), dir, L.localDate());
 }
 
 function renderDay() {
@@ -126,8 +122,10 @@ function renderDay() {
   $('#prevDay').disabled = !neighborDay(-1);
   $('#nextDay').disabled = !neighborDay(1);
   const pick = $('#dayPick');
-  pick.max = L.localDate();
-  if (document.activeElement !== pick) pick.value = date;
+  const todayDate = L.localDate();
+  pick.min = playedDates()[0] || todayDate;
+  pick.max = todayDate;
+  if (document.activeElement !== pick) pick.value = date > todayDate ? todayDate : date;
 }
 
 function renderTools(live) {
@@ -195,10 +193,12 @@ function renderCourt(live) {
 function renderOut(live, history) {
   const m = live.match;
   const el = $('#outRow');
-  if (!m) {
+  if (readOnly || !m) {
     put(el, '');
+    el.hidden = readOnly;
     return;
   }
+  el.hidden = false;
   const blocked = L.blockedPair(history);
   const clash = blocked && m.sides.some((t) => t.length === 2 && blocked.every((p) => t.includes(p)));
   const hint = readOnly
@@ -226,6 +226,13 @@ function renderOut(live, history) {
 }
 
 function renderPlayers(live, history) {
+  const el = $('#players');
+  if (readOnly) {
+    put(el, '');
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
   const { roster, score } = S.getState();
   const played = history.flatMap((m) => [...m.sides.flat(), ...(m.out || [])]);
   const names = [...new Set([...roster, ...live.present, ...played])].sort(byName);
@@ -233,7 +240,7 @@ function renderPlayers(live, history) {
   const stars = L.dayStars(history, score);
   const m = live.match;
   put(
-    $('#players'),
+    el,
     names
       .map((p) => {
         const here = live.present.includes(p);
@@ -286,10 +293,11 @@ const periodDays = () => {
 
 const STATS_COLUMNS = [
   { key: 'player', label: 'Player' },
-  { key: 'played', label: 'Played' },
-  { key: 'wins', label: 'Won' },
-  { key: 'pct', label: 'Win %' },
-  { key: 'score', label: 'Score' },
+  { key: 'singles', label: 'Singles' },
+  { key: 'doubles', label: 'Doubles' },
+  { key: 'triples', label: 'Triples' },
+  { key: 'played', label: 'Total' },
+  { key: 'score', label: 'Score', info: true },
 ];
 
 function sortStatsRows(rows) {
@@ -299,10 +307,10 @@ function sortStatsRows(rows) {
   const { key, dir } = statsSort;
   const sign = dir === 'asc' ? 1 : -1;
   const value = (row) => {
-    if (key === 'played') return row.played;
-    if (key === 'wins') return row.wins;
-    if (key === 'pct') return L.winPct(row);
-    return row.score;
+    if (key === 'score') return row.score;
+    if (key === 'played') return L.winPct(row);
+    if (key === 'singles' || key === 'doubles' || key === 'triples') return L.winPct(row[key] || {});
+    return 0;
   };
   return sorted.sort((a, b) => {
     if (key === 'player') return sign * byPlayer(a, b);
@@ -316,9 +324,12 @@ function statsHeader() {
     const dir = statsSort?.key === col.key ? statsSort.dir : null;
     const arrow = dir === 'asc' ? '↑' : dir === 'desc' ? '↓' : '';
     const aria = dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none';
+    const info = col.info
+      ? `<button type="button" class="info" data-act="scoreInfo" title="How scoring works">${icon('info')}</button>`
+      : '';
     return `<th data-sort="${col.key}" role="button" tabindex="0" aria-sort="${aria}">${esc(col.label)}${
       arrow ? `<span class="sort-dir" aria-hidden="true">${arrow}</span>` : ''
-    }</th>`;
+    }${info}</th>`;
   }).join('');
 }
 
@@ -332,30 +343,48 @@ function cycleStatsSort(key) {
   document.querySelector(`#statsBody th[data-sort="${CSS.escape(key)}"]`)?.focus();
 }
 
+const recordCell = (wins, played) => esc(L.formatRecord(wins, played));
+
 function renderStats() {
   document
     .querySelectorAll('#statsSeg button')
     .forEach((b) => b.classList.toggle('on', b.dataset.scope === statsScope));
   const paging = statsScope !== 'all';
+  if (paging) {
+    const next = L.clampPeriodOffset(statsScope, statsOffset, L.localDate(), playedDates()[0] || L.localDate());
+    if (next !== statsOffset) statsOffset = next;
+  }
+  const view = period();
   $('#prevPeriod').hidden = !paging;
   $('#nextPeriod').hidden = !paging;
-  $('#periodLabel').textContent = period().label;
+  $('#periodLabel').hidden = !paging;
+  $('#periodLabel').textContent = paging ? view.label : '';
+  const today = L.localDate();
+  const first = playedDates()[0] || today;
+  const firstKey = statsScope === 'month' ? first.slice(0, 7) : first.slice(0, 4);
+  const lastKey = statsScope === 'month' ? today.slice(0, 7) : today.slice(0, 4);
+  $('#prevPeriod').disabled = !paging || view.prefix <= firstKey;
+  $('#nextPeriod').disabled = !paging || view.prefix >= lastKey;
   const days = periodDays();
 
-  const agg = sortStatsRows(L.aggregate(days.flatMap((d) => d.rows)));
+  const agg = sortStatsRows(L.matchTotals(days, S.getState().score));
   put(
     $('#statsBody'),
     agg.length
-      ? `<table class="stats">
+      ? `<div class="stats-scroll"><table class="stats">
           <thead><tr>${statsHeader()}</tr></thead>
           <tbody>${agg
             .map(
               (r) =>
-                `<tr><td>${esc(r.player)}</td><td>${r.played}</td><td>${r.wins}</td><td>${
-                  r.played ? `${Math.round(L.winPct(r) * 100)}%` : '–'
-                }</td><td>${L.formatScore(r.score)}</td></tr>`,
+                `<tr><td>${esc(r.player)}</td><td>${recordCell(r.singles.wins, r.singles.played)}</td><td>${recordCell(
+                  r.doubles.wins,
+                  r.doubles.played,
+                )}</td><td>${recordCell(r.triples.wins, r.triples.played)}</td><td>${recordCell(
+                  r.wins,
+                  r.played,
+                )}</td><td>${L.formatScore(r.score)}</td></tr>`,
             )
-            .join('')}</tbody></table>`
+            .join('')}</tbody></table></div>`
       : '<p class="stats empty">No results</p>',
   );
 
@@ -364,6 +393,7 @@ function renderStats() {
     ? `${days.length} day${days.length === 1 ? '' : 's'}, ${matchesText(matches)}`
     : '';
   put($('#daysList'), days.map((d) => dayGroup(d)).join(''));
+  instantTips();
 }
 
 function resultTime(m) {
@@ -396,8 +426,7 @@ function resultLine(m) {
   const when = resultTime(m);
   const winners = `${when}${when ? ' ' : ''}<span class="w">${win}</span>`;
   const beaten = `beat ${lose}${out}`;
-  if (m.sides.length === 3) return `<span class="res-line">${winners} ${beaten}</span>`;
-  return `<span class="res-line">${winners}</span><span class="res-line">${beaten}</span>`;
+  return `<span class="res-line">${winners} ${beaten}</span>`;
 }
 
 /** Where a score sits from the day's lowest (0, orange) to its highest (1, green). */
@@ -469,10 +498,12 @@ function renderMeal() {
   const place = L.cleanRestaurants(state.restaurants).find((r) => !r.removed && r.name === name);
   const url = place ? L.mapsUrl(place, mapsPlatform()) : '';
   const city = place ? L.placeCity(place.address) : '';
-  const text = name ? `Eating at ${esc(name)}${city ? ` (${esc(city)})` : ''}` : 'No restaurant yet';
+  const text = name
+    ? `${icon('utensils')}<strong>${esc(name)}</strong>${city ? ` (${esc(city)})` : ''}`
+    : 'No restaurant yet';
   put(
     $('#mealText'),
-    url ? `<a class="meal-link" href="${esc(url)}" title="${esc(place.address || name)}">${text}</a>` : text,
+    url ? `<a class="meal-link" href="${esc(url)}" title="Open ${esc(name)} in Maps">${text}</a>` : text,
   );
   if ($('#mealDlg').open) {
     renderMealWho();
@@ -579,7 +610,12 @@ function onSit(name) {
 
 function goToDay(date) {
   selected = null;
-  S.setViewDate(date);
+  const today = L.localDate();
+  const first = playedDates()[0];
+  let next = !date || date > today ? today : date;
+  if (first && next < first) next = first;
+  if (!first && next < today) next = today;
+  S.setViewDate(next);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -640,6 +676,9 @@ document.addEventListener('click', (e) => {
       S.redo();
       toast('Redone', true);
       break;
+    case 'scoreInfo':
+      openScoreHelp();
+      return;
   }
   render();
 });
@@ -1025,6 +1064,7 @@ $('#prevPeriod').onclick = () => (statsOffset--, renderStats());
 $('#nextPeriod').onclick = () => (statsOffset++, renderStats());
 
 function statsSortFrom(event) {
+  if (event.target.closest('.info')) return;
   const cell = event.target.closest('#statsBody th, #statsBody td');
   if (!cell?.closest('table.stats')) return;
   const key = cell.closest('table').tHead.rows[0].cells[cell.cellIndex]?.dataset.sort;
@@ -1033,9 +1073,26 @@ function statsSortFrom(event) {
 $('#statsBody').addEventListener('click', statsSortFrom);
 $('#statsBody').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.target.closest('.info')) return;
   if (!e.target.closest('th[data-sort]')) return;
   e.preventDefault();
   statsSortFrom(e);
+});
+
+function openScoreHelp() {
+  put(
+    $('#scoreHelp'),
+    L.scoreReasons(S.getState().score)
+      .map((line) => `<p>${esc(line)}</p>`)
+      .join(''),
+  );
+  $('#scoreDlg').showModal();
+}
+$('#scoreDlg').addEventListener('click', (e) => {
+  const d = $('#scoreDlg');
+  const r = d.getBoundingClientRect();
+  const outside = e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  if (outside || e.target.closest('[data-score="close"]')) d.close();
 });
 
 /** On two sides the ball stays between the teams and stops on the inner edge of each side's letters.
@@ -1250,7 +1307,80 @@ function rallyBall() {
   requestAnimationFrame(tick);
 }
 
+function instantTips(root = document) {
+  root.querySelectorAll('[title]').forEach((el) => {
+    const tip = el.getAttribute('title');
+    if (!tip) return;
+    el.dataset.tip = tip;
+    if (!el.hasAttribute('aria-label') && (el.tagName === 'BUTTON' || el.tagName === 'A')) {
+      el.setAttribute('aria-label', tip);
+    }
+    el.removeAttribute('title');
+  });
+}
+
+let hoverTip = null;
+function hideTip() {
+  if (hoverTip) hoverTip.hidden = true;
+}
+function showTip(el) {
+  const text = el?.dataset?.tip;
+  if (!text) return;
+  if (!hoverTip) {
+    hoverTip = document.createElement('div');
+    hoverTip.className = 'hover-tip';
+    hoverTip.setAttribute('role', 'tooltip');
+    document.body.appendChild(hoverTip);
+  }
+  hoverTip.textContent = text;
+  hoverTip.hidden = false;
+  const r = el.getBoundingClientRect();
+  const width = hoverTip.offsetWidth;
+  const height = hoverTip.offsetHeight;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 8));
+  let top = r.top - height - 6;
+  if (top < 8) top = Math.min(r.bottom + 6, window.innerHeight - height - 8);
+  hoverTip.style.left = `${left}px`;
+  hoverTip.style.top = `${top}px`;
+}
+document.addEventListener('pointerover', (e) => {
+  if (e.pointerType === 'touch') return;
+  const el = e.target.closest?.('[data-tip]');
+  if (el) showTip(el);
+});
+document.addEventListener('pointerout', (e) => {
+  const el = e.target.closest?.('[data-tip]');
+  if (!el || el.contains(e.relatedTarget)) return;
+  hideTip();
+});
+document.addEventListener('focusin', (e) => {
+  const el = e.target.closest?.('[data-tip]');
+  if (el) showTip(el);
+});
+document.addEventListener('focusout', hideTip);
+document.addEventListener('scroll', hideTip, true);
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest?.('[data-tip]')) hideTip();
+});
+
+function showBuild() {
+  const link = $('#buildLink');
+  if (!link) return;
+  const sha = link.dataset.sha || '';
+  if (!sha || sha.includes('_')) {
+    link.hidden = true;
+    return;
+  }
+  const short = sha.slice(0, 7);
+  link.hidden = false;
+  link.textContent = short;
+  link.href = `https://github.com/vtlinh/racquetball-tracker/commit/${sha}`;
+  link.title = `Deployed ${short}`;
+  link.setAttribute('aria-label', `Deployed commit ${short}`);
+}
+
 hydrateIcons();
+showBuild();
 S.subscribe(render);
 const watchDay = () => {
   if (S.rollDay()) toast('New day, teams reshuffled');

@@ -709,3 +709,74 @@ test('crown is the unique high score and poop is the unique low score', () => {
   assert.deepEqual(scoredStars([m(['A', 'B'], ['C', 'D'], 0)]), { crown: null, poop: null });
   assert.deepEqual(scoredStars([]), { crown: null, poop: null });
 });
+
+test('match totals count wins over games for each mode', () => {
+  const days = [
+    {
+      history: [
+        { sides: [['Rick'], ['Nate']], win: 0 },
+        {
+          sides: [
+            ['Rick', 'Leo'],
+            ['Nate', 'Doug'],
+          ],
+          win: 1,
+        },
+        { sides: [['Leo'], ['Nate'], ['Doug']], win: 1, out: ['Rick'] },
+      ],
+    },
+  ];
+  const rows = L.matchTotals(days, TABLE);
+  const rick = rows.find((r) => r.player === 'Rick');
+  const nate = rows.find((r) => r.player === 'Nate');
+  assert.equal(L.formatRecord(rick.singles.wins, rick.singles.played), '1/1 (100%)');
+  assert.equal(L.formatRecord(rick.doubles.wins, rick.doubles.played), '0/1 (0%)');
+  assert.equal(L.formatRecord(rick.triples.wins, rick.triples.played), '–');
+  assert.equal(rick.score, TABLE.singles.win + TABLE.doubles.loss);
+  assert.equal(L.formatRecord(nate.wins, nate.played), '2/3 (67%)');
+  assert.equal(L.formatRecord(0, 0), '–');
+
+  const legacy = L.matchTotals(
+    [{ history: null, rows: [{ player: 'Rick', played: 4, wins: 1, losses: 3, score: 2 }] }],
+    TABLE,
+  );
+  assert.equal(legacy[0].played, 4);
+  assert.equal(legacy[0].wins, 1);
+  assert.equal(legacy[0].score, 2);
+  assert.equal(legacy[0].singles.played, 0);
+});
+
+test('arrows stop at the first result and at today', () => {
+  const dates = ['2026-11-18', '2026-11-25', '2026-12-01'];
+  const today = '2026-12-02';
+  assert.equal(L.neighborDate('2026-11-18', dates, -1, today), '');
+  assert.equal(L.neighborDate('2026-11-20', dates, -1, today), '2026-11-18');
+  assert.equal(L.neighborDate('2026-11-25', dates, 1, today), '2026-12-01');
+  assert.equal(L.neighborDate('2026-12-01', dates, 1, today), '2026-12-02');
+  assert.equal(L.neighborDate(today, dates, 1, today), '');
+  assert.equal(L.neighborDate('2026-12-03', dates, 1, today), '');
+
+  assert.equal(L.clampPeriodOffset('all', 3, today, dates[0]), 0);
+  assert.equal(L.clampPeriodOffset('year', 2, today, dates[0]), 0);
+  assert.equal(L.clampPeriodOffset('year', -5, today, dates[0]), 0);
+  assert.equal(L.clampPeriodOffset('month', 4, today, dates[0]), 0);
+  assert.equal(L.clampPeriodOffset('month', -1, today, dates[0]), -1);
+  assert.equal(L.clampPeriodOffset('month', -2, today, dates[0]), -1);
+  assert.equal(L.clampPeriodOffset('year', -1, today, '2025-12-01'), -1);
+  assert.equal(L.clampPeriodOffset('year', -3, today, '2025-12-01'), -1);
+});
+
+test('the score notes use the point table', () => {
+  const lines = L.scoreReasons(TABLE);
+  assert.ok(lines.some((line) => line.includes('4 points') && line.startsWith('Triples')));
+  assert.ok(lines.some((line) => line.includes('3 points') && line.startsWith('Singles')));
+  assert.ok(lines.some((line) => line.includes('2 points') && line.startsWith('Doubles')));
+  assert.ok(lines.includes('A triples win is 2 times a doubles win.'));
+  assert.ok(lines.includes('All point values are whole numbers.'));
+  const softer = L.scoreReasons({
+    triples: { win: 6, loss: -3 },
+    singles: { win: 5, loss: -5 },
+    doubles: { win: 4, loss: -4 },
+  });
+  assert.ok(softer.includes('A triples win is less than 2 times a doubles win.'));
+});
