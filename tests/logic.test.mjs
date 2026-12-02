@@ -47,66 +47,52 @@ test('a day always picks the same restaurant, and the next game day picks anothe
       { name: 'Ramen', weight: 1 },
     ],
   );
-  assert.equal(L.restaurantFor('2026-01-01', ['  '], []), '');
-  assert.equal(L.restaurantFor('2026-01-01', ['Pho'], ['2026-01-01']), 'Pho');
-  assert.equal(L.restaurantFor('2026-01-02', ['Pho'], ['2026-01-01', '2026-01-02']), 'Pho');
+});
 
-  const days = [];
-  for (let i = 1; i <= 40; i++) days.push(`2026-01-${String(i).padStart(2, '0')}`);
-  const picks = days.map((d) => L.restaurantFor(d, list, days));
-  assert.deepEqual(
-    picks,
-    days.map((d) => L.restaurantFor(d, list, days)),
-    'the same list and game days pick the same places again',
-  );
-  for (let i = 1; i < picks.length; i++) assert.notEqual(picks[i], picks[i - 1]);
-
-  const wed = L.restaurantFor('2026-01-03', list, ['2026-01-01', '2026-01-03']);
-  assert.equal(wed, L.restaurantFor('2026-01-03', list, ['2026-01-01', '2026-01-03']));
-  assert.notEqual(wed, L.restaurantFor('2026-01-01', list, ['2026-01-01', '2026-01-03']));
-  const tuesday = L.restaurantFor('2026-01-02', list, ['2026-01-01', '2026-01-03']);
-  assert.notEqual(tuesday, L.restaurantFor('2026-01-01', list, ['2026-01-01', '2026-01-03']));
-  assert.equal(wed, L.restaurantFor('2026-01-03', list, ['2026-01-01', '2026-01-03']));
-
+test('dinner rotates Mexican, Lulu, Bukhara, then the Korean BBQ places', () => {
+  const here = { Rick: true, Leo: true, Linh: true, Nate: true, Doug: true };
+  const days = Array.from({ length: 10 }, (_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`);
+  const present = Object.fromEntries(days.map((d) => [d, Object.keys(here)]));
+  const pick = (date, games = days) => L.restaurantFor(date, [], games, present);
+  assert.deepEqual(days.map((d) => pick(d)), [
+    'Viva Margarita',
+    'Lulu',
+    'Obaltan',
+    'Viva Margarita',
+    'Lulu',
+    'The Kalbi',
+    'Viva Margarita',
+    'Lulu',
+    'Cast Iron Pot',
+    'Viva Margarita',
+  ]);
+  assert.equal(pick('2026-01-01'), pick('2026-01-01', days), 'later game days do not change the first');
+  const absent = Object.fromEntries(days.map((d) => [d, ['Rick', 'Leo', 'Linh']]));
+  assert.equal(L.restaurantFor('2026-01-03', [], days, absent), 'Old Bukhara');
+  assert.equal(L.restaurantFor('2026-01-04', [], days, absent), 'Obaltan');
   assert.equal(
-    L.restaurantFor('2026-01-01', list, ['2026-01-01']),
-    L.restaurantFor('2026-01-01', list, days),
-    'later game days do not change the first game day',
+    L.restaurantFor('2026-01-05', [], ['2026-01-01', '2026-01-03', '2026-01-05'], present),
+    'Obaltan',
+    'days with no games do not take a step',
   );
-
-  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const second = L.restaurantFor('2026-01-03', names, ['2026-01-01', '2026-01-03']);
-  for (let month = 2; month <= 9; month++) {
-    const d = `2026-0${month}-03`;
-    assert.equal(
-      L.restaurantFor(d, names, ['2026-01-01', d]),
-      second,
-      'one next() after the first game day, whatever that later date is',
-    );
-  }
-  assert.notEqual(
-    L.restaurantFor('2026-01-05', names, ['2026-01-01', '2026-01-02', '2026-01-05']),
-    L.restaurantFor('2026-01-05', names, ['2026-01-01', '2026-01-05']),
-    'a game day in the gap takes its own next(), so the day after it moves',
-  );
-
-  const weighted = [
-    { name: 'Pho', weight: 5 },
-    { name: 'Pizza', weight: 1 },
-    { name: 'Tacos', weight: 1 },
+  const saved = [
+    { name: 'Obaltan', address: '799 Abbott Blvd, Fort Lee, NJ 07024', lat: 40.83, lng: -73.98 },
+    { name: 'Viva Margarita', address: '774 Main St, Hackensack, NJ 07601', lat: 40.9, lng: -74.04 },
   ];
-  const weightedDays = Array.from({ length: 90 }, (_, i) => L.addDays('2026-03-01', i));
-  const heavy = weightedDays.map((d) => L.restaurantFor(d, weighted, weightedDays));
-  const counts = { Pho: 0, Pizza: 0, Tacos: 0 };
-  for (const name of heavy) counts[name]++;
-  assert.ok(counts.Pho > counts.Pizza && counts.Pho > counts.Tacos, `weight 5 leads the draws: ${JSON.stringify(counts)}`);
-  for (let i = 1; i < heavy.length; i++) assert.notEqual(heavy[i], heavy[i - 1]);
-  assert.deepEqual(
-    heavy,
-    weightedDays.map((d) => L.restaurantFor(d, weighted, weightedDays)),
-  );
-  const even = weightedDays.map((d) => L.restaurantFor(d, ['Pho', 'Pizza', 'Tacos'], weightedDays));
-  assert.notDeepEqual(heavy, even, 'raising a weight changes the sequence');
+  const merged = L.withBuiltinRestaurants(saved);
+  const viva = merged.find((r) => r.name === 'Viva Margarita');
+  assert.equal(viva.cuisine, 'Mexican');
+  assert.equal(viva.address, '774 Main St, Hackensack, NJ 07601');
+  assert.equal(viva.lat, 40.9);
+  assert.equal(merged.find((r) => r.name === 'Lulu').cuisine, 'Mediterranean');
+  assert.equal(merged.find((r) => r.name === 'Old Bukhara').cuisine, 'Uzbek');
+  assert.ok(merged.find((r) => r.name === 'The Kalbi').url.startsWith('https://'));
+  assert.equal(L.openRestaurants(saved, ['Doug', 'Nate']).some((r) => r.name === 'Old Bukhara'), false);
+  assert.equal(L.openRestaurants(saved, ['Rick']).some((r) => r.name === 'Old Bukhara'), true);
+  assert.equal(merged.some((r) => r.name === 'ReBar'), false);
+  const noLulu = L.withoutRestaurant(merged, 'Lulu');
+  assert.equal(L.restaurantFor('2026-01-02', noLulu, days, present), 'Obaltan');
+  assert.ok(L.googleMapsUrl(viva).includes('google.com/maps'));
 });
 
 test('personal weights average, and a name that did not pick counts as that average', () => {
@@ -115,25 +101,6 @@ test('personal weights average, and a name that did not pick counts as that aver
     { name: 'Pizza', weight: 1 },
     { name: 'Tacos', weight: 1 },
   ];
-  const days = Array.from({ length: 40 }, (_, i) => L.addDays('2026-04-01', i));
-  const asBase = (weight) =>
-    days.map((d) =>
-      L.restaurantFor(
-        d,
-        list.map((r) => ({ ...r, weight: r.name === 'Pho' ? weight : 1 })),
-        days,
-      ),
-    );
-  assert.deepEqual(
-    days.map((d) => L.restaurantFor(d, list, days, { Linh: { Pho: 5 } })),
-    asBase(5),
-    'one vote of 5 is not pulled down by names that left it blank',
-  );
-  assert.deepEqual(
-    days.map((d) => L.restaurantFor(d, list, days, { Linh: { Pho: 5 }, Rick: { Pho: 1 } })),
-    asBase(3),
-    '5 and 1 average to 3',
-  );
   assert.deepEqual(L.cleanMealPicks({ Linh: { Pho: 9, Gone: 2 }, ' rick ': { pho: 4 } }, list), {
     rick: { Pho: 4 },
   });
@@ -164,9 +131,12 @@ test('a removed restaurant keeps its score and comes back with the same weight',
     L.rankedRestaurants(removed, picks).map((r) => r.name),
     ['Pizza'],
   );
-  for (const date of ['2026-05-01', '2026-05-02', '2026-05-03']) {
-    assert.equal(L.restaurantFor(date, removed, ['2026-05-01', '2026-05-02', '2026-05-03'], picks), 'Pizza');
-  }
+  assert.equal(
+    L.restaurantFor('2026-05-01', removed, ['2026-05-01', '2026-05-02', '2026-05-03'], {
+      '2026-05-01': ['Doug', 'Nate'],
+    }),
+    'Viva Margarita',
+  );
   const back = L.withRestaurant(removed, 'PHO');
   assert.deepEqual(back, list);
   assert.equal(L.restaurantWeight(back[0], L.cleanMealPicks(picks, back)), 5);
@@ -766,17 +736,41 @@ test('arrows stop at the first result and at today', () => {
   assert.equal(L.clampPeriodOffset('year', -3, today, '2025-12-01'), -1);
 });
 
-test('the score notes use the point table', () => {
-  const lines = L.scoreReasons(TABLE);
-  assert.ok(lines.some((line) => line.includes('4 points') && line.startsWith('Triples')));
-  assert.ok(lines.some((line) => line.includes('3 points') && line.startsWith('Singles')));
-  assert.ok(lines.some((line) => line.includes('2 points') && line.startsWith('Doubles')));
-  assert.ok(lines.includes('A triples win is 2 times a doubles win.'));
-  assert.ok(lines.includes('All point values are whole numbers.'));
-  const softer = L.scoreReasons({
-    triples: { win: 6, loss: -3 },
-    singles: { win: 5, loss: -5 },
-    doubles: { win: 4, loss: -4 },
-  });
-  assert.ok(softer.includes('A triples win is less than 2 times a doubles win.'));
+test('the score notes name the winner and the losers', () => {
+  assert.deepEqual(L.scoreReasons(TABLE), [
+    'Winning from hardest to easiest: Triples > Singles > Doubles',
+    'Triples: +4 for winner; -2 each for the two losers',
+    'Singles: +3 for winner; -3 for loser',
+    'Doubles: +2 each for the two winners; -2 each for the two losers',
+  ]);
+  assert.deepEqual(
+    L.scoreReasons({
+      triples: { win: 6, loss: -3 },
+      singles: { win: 5, loss: -5 },
+      doubles: { win: 4, loss: -4 },
+    }),
+    [
+      'Winning from hardest to easiest: Triples > Singles > Doubles',
+      'Triples: +6 for winner; -3 each for the two losers',
+      'Singles: +5 for winner; -5 for loser',
+      'Doubles: +4 each for the two winners; -4 each for the two losers',
+    ],
+  );
+});
+
+test('record columns sort by percent and keep blanks last', () => {
+  const rows = [
+    { player: 'Amy', wins: 1, played: 2, score: 0, singles: { wins: 0, played: 0 }, doubles: { wins: 1, played: 1 }, triples: { wins: 0, played: 1 } },
+    { player: 'Bea', wins: 0, played: 0, score: 5, singles: { wins: 0, played: 0 }, doubles: { wins: 0, played: 0 }, triples: { wins: 0, played: 0 } },
+    { player: 'Cal', wins: 1, played: 1, score: -1, singles: { wins: 1, played: 4 }, doubles: { wins: 0, played: 2 }, triples: { wins: 1, played: 1 } },
+  ];
+  const order = (key, dir) => [...rows].sort((a, b) => L.compareStatRows(a, b, key, dir)).map((r) => r.player);
+  assert.deepEqual(order('doubles', 'desc'), ['Amy', 'Cal', 'Bea']);
+  assert.deepEqual(order('doubles', 'asc'), ['Cal', 'Amy', 'Bea']);
+  assert.deepEqual(order('played', 'desc'), ['Cal', 'Amy', 'Bea']);
+  assert.deepEqual(order('played', 'asc'), ['Amy', 'Cal', 'Bea']);
+  assert.deepEqual(order('singles', 'desc'), ['Cal', 'Amy', 'Bea']);
+  assert.deepEqual(order('singles', 'asc'), ['Cal', 'Amy', 'Bea']);
+  assert.deepEqual(order('score', 'desc'), ['Bea', 'Amy', 'Cal']);
+  assert.deepEqual(order('player', 'desc'), ['Cal', 'Bea', 'Amy']);
 });

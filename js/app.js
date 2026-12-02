@@ -26,20 +26,6 @@ const markHtml = (emoji) =>
 const STATS_SCOPE_KEY = 'rb.statsScope';
 const STATS_SCOPES = ['all', 'year', 'month'];
 const READ_KEY = 'rb.readOnly';
-const DEVICE_KEY = 'rb.device';
-
-function deviceId() {
-  try {
-    let id = localStorage.getItem(DEVICE_KEY);
-    if (!id) {
-      id = crypto.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-      localStorage.setItem(DEVICE_KEY, id);
-    }
-    return id;
-  } catch {
-    return '';
-  }
-}
 
 function loadStatsScope() {
   try {
@@ -302,21 +288,8 @@ const STATS_COLUMNS = [
 
 function sortStatsRows(rows) {
   const sorted = [...rows];
-  const byPlayer = (a, b) => byName(a.player, b.player);
-  if (!statsSort) return sorted.sort(byPlayer);
-  const { key, dir } = statsSort;
-  const sign = dir === 'asc' ? 1 : -1;
-  const value = (row) => {
-    if (key === 'score') return row.score;
-    if (key === 'played') return L.winPct(row);
-    if (key === 'singles' || key === 'doubles' || key === 'triples') return L.winPct(row[key] || {});
-    return 0;
-  };
-  return sorted.sort((a, b) => {
-    if (key === 'player') return sign * byPlayer(a, b);
-    const diff = value(a) - value(b);
-    return diff ? sign * diff : byPlayer(a, b);
-  });
+  if (!statsSort) return sorted.sort((a, b) => L.compareStatRows(a, b, 'player', 'asc'));
+  return sorted.sort((a, b) => L.compareStatRows(a, b, statsSort.key, statsSort.dir));
 }
 
 function statsHeader() {
@@ -343,7 +316,12 @@ function cycleStatsSort(key) {
   document.querySelector(`#statsBody th[data-sort="${CSS.escape(key)}"]`)?.focus();
 }
 
-const recordCell = (wins, played) => esc(L.formatRecord(wins, played));
+function recordCell(wins, played) {
+  const w = +wins || 0;
+  const p = +played || 0;
+  if (!p) return '–';
+  return `${w}/${p} <span class="rec-pct">(${Math.round((w / p) * 100)}%)</span>`;
+}
 
 function renderStats() {
   document
@@ -424,9 +402,9 @@ function resultLine(m) {
     ? `<span class="muted"> · ${esc([...m.out].sort(byName).join(', '))} sat</span>`
     : '';
   const when = resultTime(m);
-  const winners = `${when}${when ? ' ' : ''}<span class="w">${win}</span>`;
-  const beaten = `beat ${lose}${out}`;
-  return `<span class="res-line">${winners} ${beaten}</span>`;
+  const lead = `${when}${when ? ' ' : ''}<span class="w">${win}</span> beat`;
+  const rest = `${lose}${out}`;
+  return `<span class="res-line"><span class="res-lead">${lead}</span><span class="res-rest">${rest}</span></span>`;
 }
 
 /** Where a score sits from the day's lowest (0, orange) to its highest (1, green). */
@@ -476,82 +454,78 @@ function dayGroup(day) {
   </details>`;
 }
 
-function weightOptions(selected, blank) {
-  const empty = blank ? `<option value=""${selected == null ? ' selected' : ''}></option>` : '';
-  return (
-    empty +
-    L.MEAL_WEIGHTS.map((w) => `<option value="${w}"${w === selected ? ' selected' : ''}>${w}</option>`).join('')
-  );
+let mealsOpen = false;
+
+/** Names at the session that day: anyone who played, sat out, or is checked in. */
+function playersThere(date) {
+  const state = S.getState();
+  const names = new Set();
+  const history = state.log?.[date];
+  if (Array.isArray(history)) {
+    for (const m of history) {
+      for (const side of m.sides || []) for (const p of side || []) names.add(p);
+      for (const p of m.out || []) names.add(p);
+    }
+  }
+  if (date === L.localDate() || state.live?.day === date) {
+    for (const p of state.live?.present || []) names.add(p);
+  }
+  return [...names];
 }
 
-function mapsPlatform() {
-  const ua = navigator.userAgent || '';
-  if (/iPhone|iPad|iPod/.test(ua)) return 'ios';
-  if (/Android/.test(ua)) return 'android';
-  return 'web';
+function attendanceMap() {
+  const dates = new Set(S.gameDates());
+  dates.add(S.getViewDate());
+  const map = {};
+  for (const date of dates) map[date] = playersThere(date);
+  return map;
+}
+
+function placeHtml(place, withIcon) {
+  const cuisine = place.cuisine ? ` (${esc(place.cuisine)})` : '';
+  const body = `${withIcon ? icon('utensils') : ''}<strong>${esc(place.name)}</strong>${cuisine}`;
+  const url = L.googleMapsUrl(place);
+  if (!url) return `<span class="meal-link">${body}</span>`;
+  return `<a class="meal-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(place.name)} in Google Maps">${body}</a>`;
 }
 
 function renderMeal() {
   const date = S.getViewDate();
   const state = S.getState();
-  const name = L.restaurantFor(date, state.restaurants, S.gameDates(), state.mealPicks);
-  const place = L.cleanRestaurants(state.restaurants).find((r) => !r.removed && r.name === name);
-  const url = place ? L.mapsUrl(place, mapsPlatform()) : '';
-  const city = place ? L.placeCity(place.address) : '';
-  const text = name
-    ? `${icon('utensils')}<strong>${esc(name)}</strong>${city ? ` (${esc(city)})` : ''}`
-    : 'No restaurant yet';
-  put(
-    $('#mealText'),
-    url ? `<a class="meal-link" href="${esc(url)}" title="Open ${esc(name)} in Maps">${text}</a>` : text,
-  );
-  if ($('#mealDlg').open) {
-    renderMealWho();
-    renderMealList();
+  const merged = L.withBuiltinRestaurants(state.restaurants);
+  if (JSON.stringify(L.cleanRestaurants(state.restaurants)) !== JSON.stringify(merged)) {
+    S.setRestaurants(merged);
+    return;
   }
-}
-
-function renderMealWho() {
-  const state = S.getState();
-  const id = deviceId();
-  const claims = L.cleanClaims(state.claims);
-  const mine = S.myName(id);
-  const taken = Object.keys(claims);
-  const others = taken.filter((name) => claims[name] !== id);
-  const options = [`<option value="">${mine ? 'Remove claim' : 'Claim a name'}</option>`];
-  if (mine) options.push(`<option value="${esc(mine)}" selected hidden>${esc(mine)}</option>`);
-  for (const name of state.roster || []) {
-    if (taken.some((t) => t.toLocaleLowerCase() === name.toLocaleLowerCase())) continue;
-    options.push(`<option value="${esc(name)}">${esc(name)}</option>`);
-  }
-  const takenLine = others.length
-    ? `<p class="meal-taken">Claimed on another browser: ${others.map(esc).join(', ')}</p>`
-    : '';
+  const here = playersThere(date);
+  const name = L.restaurantFor(date, state.restaurants, S.gameDates(), attendanceMap());
+  const places = L.openRestaurants(state.restaurants, here);
+  const place = places.find((r) => r.name === name) || places[0];
+  put($('#mealText'), place ? placeHtml(place, true) : 'No restaurant yet');
+  const others = places.filter((r) => r.name !== place?.name);
+  const more = $('#mealMore');
+  more.hidden = !others.length;
+  more.textContent = mealsOpen ? 'Show less' : 'Show more';
+  more.setAttribute('aria-expanded', String(mealsOpen));
+  const list = $('#mealChoices');
+  list.hidden = !mealsOpen || !others.length;
   put(
-    $('#mealWho'),
-    `<label class="meal-who">This browser<select data-claim${readOnly ? ' disabled' : ''}>${options.join('')}</select></label>${takenLine}`,
+    list,
+    others.map((r) => `<li>${placeHtml(r, false)}</li>`).join(''),
   );
+  if ($('#mealDlg').open) renderMealList();
 }
 
 function renderMealList() {
   const state = S.getState();
-  const list = L.rankedRestaurants(state.restaurants, state.mealPicks);
-  const picks = L.cleanMealPicks(state.mealPicks, list);
-  const mine = S.myName(deviceId());
-  const mineKey = Object.keys(picks).find((person) => person.toLocaleLowerCase() === mine.toLocaleLowerCase()) || mine;
+  const list = L.withBuiltinRestaurants(state.restaurants).filter((r) => !r.removed);
   $('#mealList').innerHTML = list.length
     ? list
         .map((r) => {
           const name = esc(r.name);
-          const avg = L.restaurantWeight(r, picks);
-          const minePick = mine ? (picks[mineKey]?.[r.name] ?? null) : null;
-          const select = mine
-            ? `<select data-my-weight="${name}" aria-label="Your score for ${name}" title="Leave blank to use the average"${readOnly ? ' disabled' : ''}>${weightOptions(minePick, true)}</select>`
-            : `<select aria-label="Score for ${name}" title="Claim a name to pick a score" disabled>${weightOptions(null, true)}</select>`;
           return `<div class="meal-item">
-            <span class="meal-name"><button type="button" class="meal-label" data-address="${name}" title="Change address">${name}</button> <span class="meal-avg">(${L.formatWeight(avg)})</span></span>
-            ${select}
-            <button class="x" data-remove-meal="${name}" title="Remove ${name}">${icon('x')}</button>
+            <span class="meal-name">${placeHtml(r, false)}</span>
+            <button class="x" data-remove-meal="${name}" title="Remove ${name}"${readOnly ? ' hidden' : ''}>${icon('x')}</button>
           </div>`;
         })
         .join('')
@@ -762,16 +736,16 @@ $('#mealDlg').addEventListener('click', (e) => {
   const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   if ((e.target === d && outside) || e.target.closest('[data-close]')) d.close();
 });
+$('#mealMore').onclick = () => {
+  mealsOpen = !mealsOpen;
+  renderMeal();
+};
 $('#mealList').onclick = (e) => {
   if (readOnly) return;
   const b = e.target.closest('[data-remove-meal]');
-  if (b) {
-    $('#removeMealName').textContent = b.dataset.removeMeal;
-    $('#removeMealDlg').showModal();
-    return;
-  }
-  const name = e.target.closest('[data-address]');
-  if (name) openPlace(name.dataset.address);
+  if (!b) return;
+  $('#removeMealName').textContent = b.dataset.removeMeal;
+  $('#removeMealDlg').showModal();
 };
 $('#mealForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -797,25 +771,6 @@ $('#removeMealDlg').addEventListener('click', (e) => {
   const name = $('#removeMealName').textContent;
   d.close();
   if (yes) S.setRestaurants(L.withoutRestaurant(S.getState().restaurants, name));
-});
-$('#mealWho').addEventListener('change', (e) => {
-  if (readOnly) return;
-  const sel = e.target.closest('select[data-claim]');
-  if (!sel) return;
-  const id = deviceId();
-  if (!sel.value) S.releaseClaim(id);
-  else if (!S.claimName(sel.value, id)) toast('That name is already claimed');
-});
-$('#mealList').addEventListener('change', (e) => {
-  if (readOnly) return;
-  const mine = e.target.closest('select[data-my-weight]');
-  if (mine) {
-    if (mine.disabled) return;
-    const who = S.myName(deviceId());
-    if (!who) return;
-    S.setMealPick(who, mine.dataset.myWeight, mine.value === '' ? null : Number(mine.value));
-    return;
-  }
 });
 let placeEdit = '';
 let placeTimer = 0;
@@ -1083,7 +1038,7 @@ function openScoreHelp() {
   put(
     $('#scoreHelp'),
     L.scoreReasons(S.getState().score)
-      .map((line) => `<p>${esc(line)}</p>`)
+      .map((line, i) => `<p${i === 0 ? ' class="score-lead"' : ''}>${esc(line)}</p>`)
       .join(''),
   );
   $('#scoreDlg').showModal();

@@ -330,7 +330,10 @@ export function setRestaurants(list) {
     !!a.removed === !!b.removed &&
     a.address === b.address &&
     a.lat === b.lat &&
-    a.lng === b.lng;
+    a.lng === b.lng &&
+    a.cuisine === b.cuisine &&
+    a.url === b.url &&
+    a.slot === b.slot;
   const sameList = clean.length === prev.length && clean.every((r, i) => sameRow(r, prev[i]));
   if (sameList && JSON.stringify(picks) === JSON.stringify(prevPicks)) return;
   commit({ restaurants: clean, mealPicks: picks });

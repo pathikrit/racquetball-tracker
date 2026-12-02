@@ -68,8 +68,54 @@ function placeFields(raw) {
     extra.lat = Math.round(lat * 1e6) / 1e6;
     extra.lng = Math.round(lng * 1e6) / 1e6;
   }
+  const cuisine = String(raw.cuisine || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const url = String(raw.url || '').trim();
+  const slot = String(raw.slot || '').trim();
+  if (cuisine) extra.cuisine = cuisine;
+  if (/^https:\/\//i.test(url)) extra.url = url.slice(0, 200);
+  if (SLOT_ORDER.includes(slot)) extra.slot = slot;
   return extra;
 }
+
+/**
+ * The dinner rotation. ReBar's kitchen closes at 10pm Wednesday and 10:30pm Thursday,
+ * so it is not in the list. Cast Iron Pot is the Fairview shop, open until midnight
+ * Sunday through Thursday. Old Bukhara's site posts 11am–2am without a day-by-day table.
+ */
+export const PLACE_CATALOG = [
+  { name: 'Viva Margarita', cuisine: 'Mexican', slot: 'mexican', address: '774 Main St, Hackensack, NJ 07601' },
+  {
+    name: 'Lulu',
+    cuisine: 'Mediterranean',
+    slot: 'lulu',
+    address: '63 Nathaniel Place, Englewood, NJ 07631',
+    url: 'https://englewood.lululoungejersey.com/',
+  },
+  {
+    name: 'Old Bukhara',
+    cuisine: 'Uzbek',
+    slot: 'bukhara',
+    address: '606 Kinderkamack Rd, River Edge, NJ 07661',
+    url: 'https://www.oldbukharanj.com/',
+  },
+  { name: 'Obaltan', cuisine: 'Korean BBQ', slot: 'kbbq', address: '799 Abbott Blvd, Fort Lee, NJ 07024' },
+  {
+    name: 'The Kalbi',
+    cuisine: 'Korean BBQ',
+    slot: 'kbbq',
+    address: '150 Sylvan Ave, Englewood Cliffs, NJ 07632',
+    url: 'https://www.the-kalbi.com/',
+  },
+  {
+    name: 'Cast Iron Pot',
+    cuisine: 'Korean BBQ',
+    slot: 'kbbq',
+    address: '356 Bergen Blvd, Fairview, NJ 07650',
+    url: 'https://castironpotbbq.com/',
+  },
+];
+
+const SLOT_ORDER = ['mexican', 'lulu', 'bukhara', 'kbbq'];
 
 /** Trimmed restaurant names, first spelling kept, later case-duplicates dropped.
     A plain string weighs 1. Anything outside 1–5 becomes 1. A removed place stays in the
@@ -117,6 +163,9 @@ export function withRestaurant(list, place) {
       next.lng = picked.lng;
     }
   }
+  if (picked.cuisine) next.cuisine = picked.cuisine;
+  if (picked.url) next.url = picked.url;
+  if (picked.slot) next.slot = picked.slot;
   return clean.map((r) => (r === existing ? next : r));
 }
 
@@ -127,7 +176,10 @@ export function updateRestaurantAddress(list, name, place) {
   if (!key || !picked.address) return cleanRestaurants(list);
   return cleanRestaurants(list).map((r) => {
     if (r.name.toLocaleLowerCase() !== key) return r;
-    const next = { name: r.name, weight: r.weight, address: picked.address };
+    const next = { name: r.name, weight: r.weight, address: picked.address, ...placeFields(r) };
+    next.address = picked.address;
+    delete next.lat;
+    delete next.lng;
     if (r.removed) next.removed = true;
     if (picked.lat != null) {
       next.lat = picked.lat;
@@ -135,6 +187,28 @@ export function updateRestaurantAddress(list, name, place) {
     }
     return next;
   });
+}
+
+/** Fill in the rotation places that are not already on the list. A removed place stays removed. */
+export function withBuiltinRestaurants(list) {
+  const next = cleanRestaurants(list);
+  for (const builtin of PLACE_CATALOG) {
+    const key = builtin.name.toLocaleLowerCase();
+    const idx = next.findIndex((r) => r.name.toLocaleLowerCase() === key);
+    if (idx < 0) {
+      next.push(cleanRestaurants([builtin])[0]);
+      continue;
+    }
+    const cur = next[idx];
+    if (cur.removed) continue;
+    const filled = { ...cur };
+    if (!filled.cuisine && builtin.cuisine) filled.cuisine = builtin.cuisine;
+    if (!filled.url && builtin.url) filled.url = builtin.url;
+    if (!filled.slot && builtin.slot) filled.slot = builtin.slot;
+    if (!filled.address && builtin.address) filled.address = builtin.address;
+    next[idx] = filled;
+  }
+  return next;
 }
 
 function distanceKm(a, b) {
@@ -260,17 +334,13 @@ export function mapsUrl(place, platform) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-/** A fixed number from the first game day's date. The same day always seeds the same sequence. */
-function seedFromDay(date) {
-  let n = 0xa5c39e17;
-  for (let i = 0; i < date.length; i++) n = Math.imul(n ^ date.charCodeAt(i), 0x5bd1e995);
-  return n >>> 0;
-}
-
-function nextRand(n) {
-  n = Math.imul(n ^ (n >>> 15), 0x27bb2ee6);
-  n = Math.imul(n ^ (n >>> 13), 0x165667b1);
-  return (n ^ (n >>> 16)) >>> 0;
+/** Google Maps search for this place. The name is included so the pin matches the restaurant. */
+export function googleMapsUrl(place) {
+  const fields = placeFields(place);
+  const name = String(place?.name || '').trim();
+  const query = [name, fields.address].filter(Boolean).join(' ') || (fields.lat != null ? `${fields.lat},${fields.lng}` : '');
+  if (!query) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 /** One weight per person per restaurant still on the list. Blank and out-of-range picks are dropped. */
@@ -383,43 +453,49 @@ export function rankedRestaurants(list, picks = {}) {
   });
 }
 
-function chooseRestaurant(entries, prev, n, picks) {
-  let choices = entries.length > 1 && prev ? entries.filter((e) => e.name !== prev) : entries;
-  if (!choices.length) choices = entries;
-  const parts = choices.map((entry) => {
-    const votes = votesFor(entry.name, picks);
-    const weight = votes.length ? votes.reduce((sum, w) => sum + w, 0) / votes.length : entry.weight;
-    return { name: entry.name, weight };
-  });
-  const total = parts.reduce((sum, part) => sum + part.weight, 0);
-  let roll = (n / 4294967296) * total;
-  for (const part of parts) {
-    if (roll < part.weight) return part.name;
-    roll -= part.weight;
-  }
-  return parts[parts.length - 1].name;
+function missingAll(present, names) {
+  if (!Array.isArray(present)) return false;
+  const here = new Set(present.map((n) => String(n).trim().toLocaleLowerCase()).filter(Boolean));
+  return names.every((n) => !here.has(n.toLocaleLowerCase()));
 }
 
-/** The place for `date`. `gameDays` are dates that already have games.
-    The first game day seeds the sequence. Each later game day calls next() once.
-    A day with no games is not a step, so it does not move the days after it.
-    A higher weight is picked more often. Personal picks average together, and a name
-    that did not pick counts as that average. The list weight is used when nobody picked.
-    The next game day gets a different place unless the list has only one. */
-export function restaurantFor(date, list, gameDays = [], picks = {}) {
-  const entries = rankedRestaurants(list, picks);
-  const votes = cleanMealPicks(picks, entries);
+/** Places still on the list. Old Bukhara is included only when Doug and Nate are both absent. */
+export function openRestaurants(list, present) {
+  return withBuiltinRestaurants(list).filter((r) => !r.removed && (r.slot !== 'bukhara' || missingAll(present, ['Doug', 'Nate'])));
+}
+
+/**
+ * The place for `date`. Game days before it each take one step, and so does `date`.
+ * A day with no games is not a step for the days after it.
+ * The steps are Mexican, Lulu, Old Bukhara when Doug and Nate are both absent,
+ * then one Korean BBQ place. The barbecue places rotate each time that step is used.
+ * `presentByDate` maps a day to the names who are there. A day with no entry keeps
+ * the conditional place out.
+ */
+export function restaurantFor(date, list, gameDays = [], presentByDate = {}) {
+  const entries = withBuiltinRestaurants(list).filter((r) => !r.removed);
   if (!entries.length) return '';
-  if (entries.length === 1) return entries[0].name;
   const days = [...new Set((gameDays || []).filter((d) => d && d < date))].sort();
   days.push(date);
-  let n = seedFromDay(days[0]);
-  let prev = '';
-  let pick = chooseRestaurant(entries, prev, n, votes);
-  for (let i = 1; i < days.length; i++) {
-    n = nextRand(n);
-    prev = pick;
-    pick = chooseRestaurant(entries, prev, n, votes);
+  const attendance = presentByDate && typeof presentByDate === 'object' ? presentByDate : {};
+  let slotAt = 0;
+  let kbbqAt = 0;
+  let pick = '';
+  for (const day of days) {
+    const present = Object.prototype.hasOwnProperty.call(attendance, day) ? attendance[day] : null;
+    let chosen = '';
+    for (let tries = 0; tries < SLOT_ORDER.length && !chosen; tries++) {
+      const slot = SLOT_ORDER[slotAt % SLOT_ORDER.length];
+      slotAt += 1;
+      const places = entries.filter((r) => r.slot === slot);
+      if (!places.length) continue;
+      if (slot === 'bukhara' && !missingAll(present, ['Doug', 'Nate'])) continue;
+      if (slot === 'kbbq') {
+        chosen = places[kbbqAt % places.length].name;
+        kbbqAt += 1;
+      } else chosen = places[0].name;
+    }
+    if (chosen) pick = chosen;
   }
   return pick;
 }
@@ -833,6 +909,32 @@ export function aggregate(rows, prefix) {
 
 export const winPct = (r) => (r.played ? r.wins / r.played : 0);
 
+/**
+ * Order stats rows. Singles, Doubles, Triples, and Total use win percent.
+ * A player with no games in that column stays last whether the rest go up or down.
+ * Score uses the point total. Names break a tie, A–Z.
+ */
+export function compareStatRows(a, b, key, dir) {
+  const byPlayer = String(a.player).localeCompare(String(b.player), undefined, { sensitivity: 'base' });
+  if (!key || key === 'player') return key === 'player' && dir === 'desc' ? -byPlayer : byPlayer;
+  const sign = dir === 'asc' ? 1 : -1;
+  const value = (row) => {
+    if (key === 'score') return Number.isFinite(+row.score) ? +row.score : null;
+    const rec = key === 'played' ? row : row[key] || {};
+    const played = +rec.played || 0;
+    if (!played) return null;
+    return (+rec.wins || 0) / played;
+  };
+  const av = value(a);
+  const bv = value(b);
+  if (av == null || bv == null) {
+    if (av == null && bv == null) return byPlayer;
+    return av == null ? 1 : -1;
+  }
+  const diff = av - bv;
+  return diff ? sign * diff : byPlayer;
+}
+
 /** Wins over games played, with the win percent. No games is an en dash. */
 export function formatRecord(wins, played) {
   const w = +wins || 0;
@@ -930,39 +1032,23 @@ export const STANDARD_SCORE = {
   doubles: { win: 2, loss: -2 },
 };
 
-const pointWords = (n) => {
-  const v = Math.abs(Number(n));
-  const text = Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
-  return `${text} point${v === 1 ? '' : 's'}`;
-};
-
-/** Short scoring notes for the Score info control. */
+/** The score dialog: who has the harder win, then the points for each game. */
 export function scoreReasons(score) {
   const table = cleanScore(score) || STANDARD_SCORE;
   const t = table.triples;
   const s = table.singles;
   const d = table.doubles;
-  const ratio = d.win ? t.win / d.win : NaN;
-  const cap =
-    ratio === 2
-      ? 'A triples win is 2 times a doubles win.'
-      : ratio < 2
-        ? 'A triples win is less than 2 times a doubles win.'
-        : 'A triples win is more than 2 times a doubles win.';
-  const values = [t.win, t.loss, s.win, s.loss, d.win, d.loss];
-  const lines = [
-    'Each game has a total of 0 points.',
-    'The winners get points. The losers lose the same number of points.',
-    'When two players lose, each loser loses the same number of points.',
-    `Triples: the winner gets ${pointWords(t.win)}. Each loser loses ${pointWords(t.loss)}.`,
-    `Singles: the winner gets ${pointWords(s.win)}. The loser loses ${pointWords(s.loss)}.`,
-    `Doubles: each winner gets ${pointWords(d.win)}. Each loser loses ${pointWords(d.loss)}.`,
-    'Triples is harder than singles. Singles is harder than doubles.',
-    cap,
+  const n = (value) => {
+    const v = Math.round(+value * 10) / 10;
+    const text = Number.isInteger(v) ? String(v) : v.toFixed(1);
+    return v > 0 ? `+${text}` : text;
+  };
+  return [
+    'Winning from hardest to easiest: Triples > Singles > Doubles',
+    `Triples: ${n(t.win)} for winner; ${n(t.loss)} each for the two losers`,
+    `Singles: ${n(s.win)} for winner; ${n(s.loss)} for loser`,
+    `Doubles: ${n(d.win)} each for the two winners; ${n(d.loss)} each for the two losers`,
   ];
-  if (values.every((n) => Number.isInteger(Number(n)))) lines.push('All point values are whole numbers.');
-  lines.push('A player who sits out gets 0 points.');
-  return lines;
 }
 
 /** Signed points, with a plus on positive totals. Halves stay one decimal. */
