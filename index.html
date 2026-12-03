@@ -491,10 +491,14 @@
         const totals = standings(matches, table);
         const stars = awards(totals);
         const trigger = html`
-          <${HStack} gap=${1} vAlign="center" wrap="wrap">
-            <${Text} weight="bold" textWrap="nowrap">${dayName(date)}<//>
-            <${Text} color="secondary" textWrap="nowrap">${matches.length} ${matches.length === 1 ? 'match' : 'matches'}<//>
-            ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
+          <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap" width="100%">
+            <${HStack} gap=${1} vAlign="center">
+              <${Text} weight="bold" textWrap="nowrap">${dayName(date)}<//>
+              <${Text} color="secondary" textWrap="nowrap">${matches.length} ${matches.length === 1 ? 'match' : 'matches'}<//>
+            <//>
+            <${HStack} gap=${1} vAlign="center" hAlign="end" wrap="wrap">
+              ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
+            <//>
           <//>
         `;
         const result = (m, i) => {
