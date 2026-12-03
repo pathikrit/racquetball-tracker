@@ -133,6 +133,7 @@
       import { Card } from '@astryxdesign/core/Card';
       import { Center } from '@astryxdesign/core/Center';
       import { Collapsible } from '@astryxdesign/core/Collapsible';
+      import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
       import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
       import { Heading } from '@astryxdesign/core/Heading';
       import { HStack } from '@astryxdesign/core/HStack';
@@ -399,30 +400,24 @@
             ${canEdit &&
             html`
               <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
-                ${roster.map(
-                  (name) => html`
-                    <${HStack} key=${name} gap=${0} vAlign="center">
-                      <${ToggleButton}
-                        label=${name}
-                        size="sm"
-                        icon=${mark(name, stars)}
-                        isPressed=${here.includes(name)}
-                        onPressedChange=${(isHere) => (setPicked(null), onCheckIn(name, isHere))}
-                      >
-                        ${name}
-                      <//>
-                      <${ToggleButton}
-                        label=${bench.includes(name) ? `Bring ${name} back` : `Sit ${name} out`}
-                        icon=${fa('mug-hot')}
-                        size="sm"
-                        isIconOnly
-                        isPressed=${bench.includes(name)}
-                        isDisabled=${!here.includes(name) || !canSit(name)}
-                        onPressedChange=${() => sit(name)}
-                      />
-                    <//>
-                  `,
-                )}
+                ${roster.map((name) => {
+                  const state = bench.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
+                  const pick = (label, icon, isDisabled, onClick) => ({
+                    label,
+                    icon: fa(icon),
+                    endContent: state === label && fa('check'),
+                    isDisabled: state !== label && isDisabled,
+                    onClick: () => state !== label && onClick(),
+                  });
+                  const items = [
+                    pick('Present', 'person-running', state === 'Resting' && !canSit(name), () => (state === 'Absent' ? (setPicked(null), onCheckIn(name, true)) : sit(name))),
+                    pick('Resting', 'mug-hot', state === 'Present' && !canSit(name), () => (state === 'Absent' ? change({ sides, bench: [...bench, name] }) : sit(name))),
+                    pick('Absent', 'door-open', false, () => (setPicked(null), onCheckIn(name, false))),
+                  ];
+                  const icon = mark(name, stars) ?? (state === 'Resting' ? fa('mug-hot') : undefined);
+                  const chip = { label: name, size: 'sm', icon, variant: state === 'Absent' ? 'ghost' : 'secondary' };
+                  return html`<${DropdownMenu} key=${name} button=${chip} items=${items} hasChevron=${false} menuWidth=${150} />`;
+                })}
               <//>
             `}
           <//>
