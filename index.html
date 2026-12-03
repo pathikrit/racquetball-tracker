@@ -128,6 +128,7 @@
       import { Theme } from '@astryxdesign/core/theme';
       import { neutralTheme } from '@astryxdesign/theme-neutral/built';
       import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+      import { AspectRatio } from '@astryxdesign/core/AspectRatio';
       import { Badge } from '@astryxdesign/core/Badge';
       import { Banner } from '@astryxdesign/core/Banner';
       import { Card } from '@astryxdesign/core/Card';
@@ -136,6 +137,7 @@
       import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
       import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
       import { Heading } from '@astryxdesign/core/Heading';
+      import { useMediaQuery } from '@astryxdesign/core/hooks';
       import { HStack } from '@astryxdesign/core/HStack';
       import { IconButton } from '@astryxdesign/core/IconButton';
       import { Link } from '@astryxdesign/core/Link';
@@ -323,34 +325,50 @@
         `;
       }
 
-      // The court's lane is the one place with inline styles: Astryx has no red line and no ball.
+      // The court's floor is the one place with inline styles: Astryx has no lines and no ball.
       const BALL = 12;
       const BALL_COLORS = ['#2eba62', '#367ee8', '#8a56de', '#e862ae', '#dc383e', '#0e0e12'];
       const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
+      const RED = '#d6453d';
+      // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
+      const COURT = { length: 40, width: 20 };
+      const along = (feet) => `${(100 * feet) / COURT.length}%`; // From the front wall.
+      const across = (feet) => `${(100 * feet) / COURT.width}%`; // From a side wall.
+      // The receiving line is broken: 21 inches out from each wall, then 6-inch lines 6 inches apart.
+      const solid = `linear-gradient(${RED} 0 0)`;
+      const BROKEN = `${solid} top / 100% ${across(1.75)} no-repeat, ${solid} bottom / 100% ${across(1.75)} no-repeat, repeating-linear-gradient(#0000 0 ${across(0.25)}, ${RED} 0 ${across(0.75)}, #0000 0 ${across(1)})`;
 
       /**
-       * The open floor: a red line down the middle, and a ball that rallies across it and changes
-       * color. It lies between two sides. Three sides stack on the left and the floor is on the right.
+       * The court's floor, to scale, with `children` on top. The short line is halfway, the service line
+       * 5 feet in front of it, and the receiving line 5 feet behind it. In the service zone between the
+       * first two, a line 18 inches from each side wall marks a doubles box and one 3 feet from each wall
+       * marks a drive serve. A ball rallies across the floor and changes color.
        */
-      function Lane() {
+      function Floor({ children }) {
         const still = useReducedMotion();
         const bounce = (duration) => ({ duration, repeat: Infinity, repeatType: 'mirror', ease: 'linear' });
         const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
+        const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
+        const zone = { left: along(20), right: along(15), height: 2 };
         return html`
-          <div style=${{ position: 'relative', flex: 1, alignSelf: 'stretch', minWidth: 3 * BALL }}>
-            <div style=${{ position: 'absolute', insetBlock: 0, left: '50%', width: 2, background: '#d6453d' }} />
+          <${AspectRatio} ratio=${COURT.length / COURT.width}>
+            ${line({ insetBlock: 0, left: along(20), width: 2 })}
+            ${line({ insetBlock: 0, right: along(15), width: 2 })}
+            ${line({ insetBlock: 0, left: along(15), width: 2, background: BROKEN })}
+            ${[1.5, 3].flatMap((feet) => [line({ ...zone, top: across(feet) }, feet), line({ ...zone, bottom: across(feet) }, -feet)])}
             <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
               <${motion.div}
-                style=${{ position: 'absolute', left: '30%', top: '40%', width: BALL, height: BALL, borderRadius: '50%', backgroundColor: BALL_COLORS[0], backgroundImage: BALL_SHINE }}
+                style=${{ position: 'absolute', left: '55%', top: '40%', width: BALL, height: BALL, borderRadius: '50%', backgroundColor: BALL_COLORS[0], backgroundImage: BALL_SHINE }}
                 animate=${still ? undefined : { left: ['0%', '100%'], top: ['0%', '100%'], backgroundColor: colors }}
-                transition=${{ left: bounce(0.9), top: bounce(1.37), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
+                transition=${{ left: bounce(1.7), top: bounce(1.13), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
               />
             </div>
-          </div>
+            <div style=${{ position: 'absolute', inset: 0, display: 'grid' }}>${children}</div>
+          <//>
         `;
       }
 
-      /** The court, the players sitting out, and the check-in row. */
+      /** The check-in row, the players sitting out, and the court. */
       function Lineup({ roster, sides, bench, resting, stars, canEdit, onWin, onState, onSit }) {
         const court = sides.flat();
         const here = [...court, ...bench];
@@ -380,23 +398,9 @@
             <//>
           `;
         };
-        const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here below' : 'Nobody is checked in';
+        const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here above' : 'Nobody is checked in';
         return html`
           <${VStack} gap=${3}>
-            <${Card} variant="green" padding=${0}>
-              ${sides.length < 2
-                ? html`<${Center} minHeight=${104}><${Text} color="secondary">${empty}<//><//>`
-                : html`
-                    <${HStack} vAlign="stretch" minHeight=${104}>
-                      ${sides.length === 2
-                        ? team(sides[0], 0)
-                        : html`<${VStack} padding=${2} vAlign="center">${sides.map((side, i) => team(side, i, true, 0))}<//>`}
-                      <${Lane} />
-                      ${sides.length === 2 && team(sides[1], 1)}
-                    <//>
-                  `}
-            <//>
-            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">Out:<//><${Text}>${bench.join(', ')}<//><//>`}
             ${canEdit &&
             html`
               <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
@@ -425,6 +429,21 @@
                 })}
               <//>
             `}
+            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">Out:<//><${Text}>${bench.join(', ')}<//><//>`}
+            <${Card} variant="green" padding=${0}>
+              <${Floor}>
+                ${sides.length < 2
+                  ? html`<${Center}><${Text} color="secondary">${empty}<//><//>`
+                  : html`
+                      <${HStack} vAlign="stretch" hAlign="between">
+                        ${sides.length === 2
+                          ? team(sides[0], 0)
+                          : html`<${VStack} padding=${2} vAlign="center">${sides.map((side, i) => team(side, i, true, 0))}<//>`}
+                        ${sides.length === 2 && team(sides[1], 1)}
+                      <//>
+                    `}
+              <//>
+            <//>
           <//>
         `;
       }
@@ -498,19 +517,23 @@
             <//>
           <//>
         `;
+        // A result that does not fit on one line breaks before `beat`, never between a name and its points.
+        const half = (names, score) => html`<${HStack} gap=${1} vAlign="center">${names}<${Points} score=${score} /><//>`;
         const result = (m, i) => {
           const points = matchPoints(m, table);
           const winners = m.sides[m.win];
           const losers = m.sides.filter((_, at) => at !== m.win);
           return html`
             <${HStack} key=${m.row} gap=${1} vAlign="center" hAlign="between">
-              <${HStack} gap=${1} vAlign="center" wrap="wrap">
-                <${Text} color="secondary" hasTabularNumbers>${matches.length - i}<//>
-                <${Text} color="secondary" hasTabularNumbers>${m.time}<//>
-                <${Text} weight="bold">${winners.join(' & ')}<//>
-                <${Points} score=${points[winners[0]]} />
-                <${Text}>beat ${losers.map((side) => side.join(' & ')).join(', ')}<//>
-                <${Points} score=${points[losers[0][0]]} />
+              <${HStack} gap=${1} vAlign="start">
+                <${HStack} gap=${1} paddingBlockStart=${0.5}>
+                  <${Text} color="secondary" hasTabularNumbers>${matches.length - i}<//>
+                  <${Text} color="secondary" hasTabularNumbers>${m.time}<//>
+                <//>
+                <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                  ${half(html`<${Text} weight="bold">${winners.join(' & ')}<//>`, points[winners[0]])}
+                  ${half(html`<${Text}>beat ${losers.map((side) => side.join(' & ')).join(', ')}<//>`, points[losers[0][0]])}
+                <//>
               <//>
               ${canEdit &&
               html`
@@ -537,6 +560,8 @@
         const [opened, setOpened] = useState(null);
         const [back, setBack] = useState(0);
         const [sort, setSort] = useState({ key: 'score', down: true });
+        // On a narrow screen every record has its percent on a second line, so the boxes in a column are one size.
+        const Record = useMediaQuery('(max-width: 599px)') ? VStack : HStack;
         const [unit, key, label] = { year: ['years', 'yyyy', 'yyyy'], month: ['months', 'yyyy-MM', 'LLL yyyy'] }[scope] ?? [];
         const period = unit ? DateTime.fromISO(today).minus({ [unit]: back }) : null;
         const prefix = period?.toFormat(key) ?? '';
@@ -573,7 +598,7 @@
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${shade(against(rate(r, game), even(game)), true)}>
+                <${Record} gap=${0.5} hAlign="end" vAlign="center" style=${shade(against(rate(r, game), even(game)), true)}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
