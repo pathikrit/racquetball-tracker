@@ -410,7 +410,10 @@
         const first = open.indexOf(dinner(places, days));
         if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
         const place = open[(((first + shift) % open.length) + open.length) % open.length];
-        const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name} ${place.address}`)}`;
+        // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
+        const pinned = /^[\w-]{20,}$/.test(place.where);
+        const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
+        const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const arrow = (label, icon, by) => button(label, icon, { isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
         return html`
           <${HStack} gap=${2} vAlign="center" hAlign="center">
@@ -631,7 +634,7 @@
         const canEdit = !!API && !locked;
         const matches = parseMatches(data.Matches);
         const table = pointTable(data.Scoring);
-        const places = data.Restaurants.map(([name, cuisine, preferences = '', address]) => ({ name, cuisine, preferences, address }));
+        const places = data.Restaurants.map(([name, cuisine, preferences = '', where = '']) => ({ name, cuisine, preferences, where }));
         const roster = data.Players.map(([name]) => name).filter(Boolean);
         // A player's status counts only on the day it was written.
         const status = Object.fromEntries(data.Players.map(([name, status, day]) => [name, day === today ? status : '']));

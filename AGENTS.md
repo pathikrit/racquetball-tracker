@@ -49,7 +49,7 @@ Every tab has one header row. The page reads cells by position, not by header na
 | `Players` | Players, Status, Day | Status is `Side 1`, `Side 2`, `Side 3`, `Bench`, or empty for not here. Day is the date the status was written. A status from another day is ignored, so nobody is here at the start of a day. The app writes this tab. |
 | `Matches` | Date, Time, Side 1, Side 2, Side 3, Winner | Date is `YYYY-MM-DD` and Time is `HH:MM`, both Eastern. Players on a side are joined with `+`. Winner is `Side 1`, `Side 2`, or `Side 3`. Rows are in date order. The app writes this tab. |
 | `Scoring` | Game, Winner | The points each winning player gets for `Triples`, `Singles`, and `Doubles`. Edited by hand. |
-| `Restaurants` | Name, Cuisine, Preferences, Address | The row order is the dinner rotation. Edited by hand. |
+| `Restaurants` | Name, Cuisine, Preferences, Place ID | The row order is the dinner rotation. Place ID is the Google place ID, such as `ChIJS1qUXZf7wokRdCYLUdtVZN4`, and the name links to that place on Google Maps. With an address or nothing there, the link searches Google Maps for the name. Edited by hand. |
 
 The app replaces all rows of a tab when it writes one, as text. A row with an empty first cell is dropped.
 
