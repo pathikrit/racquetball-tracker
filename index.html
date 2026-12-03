@@ -2,148 +2,681 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#131b1e" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Racquetball Tracker" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Racquetball Tracker</title>
-    <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="stylesheet" href="css/styles.css?v=74" />
-  </head>
-  <body>
-    <main>
-      <header class="top">
-        <div class="brand-row">
-          <h1>Racquetball Tracker</h1>
-          <div class="links">
-            <a
-              class="btn"
-              href="https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="WhatsApp group"
-              data-icon="whatsapp"
-            ></a>
-            <a
-              class="btn"
-              id="repoLink"
-              href="https://github.com/vtlinh/racquetball-tracker"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="GitHub repository"
-              data-sha="__GIT_SHA__"
-              data-icon="github"
-            ></a>
-          </div>
-        </div>
-        <div class="tool-row">
-          <div class="day-nav">
-            <button class="btn" id="prevDay" title="Previous day with results" data-icon="left"></button>
-            <div class="day-label" id="dayLabel">
-              <span id="dayText"></span>
-              <input type="date" id="dayPick" aria-label="Pick a day" />
-            </div>
-            <button class="btn" id="nextDay" title="Next day, or today" data-icon="right"></button>
-          </div>
-          <nav class="actions" aria-label="Actions">
-            <button class="btn" id="undoBtn" title="Undo last result change" data-icon="undo"></button>
-            <button class="btn" id="redoBtn" title="Redo" data-icon="redo" hidden></button>
-            <button class="btn" id="shuffleBtn" title="Reshuffle teams" data-icon="shuffle"></button>
-            <button class="btn" id="readBtn" title="Read only" aria-pressed="false" data-icon="eye"></button>
-          </nav>
-        </div>
-      </header>
-
-      <section id="court" class="match"></section>
-      <div id="outRow" class="out-row"></div>
-
-      <section class="players" id="players" aria-label="Players"></section>
-
-      <div class="meal">
-        <button class="btn" id="prevMeal" title="Previous restaurant" data-icon="left" hidden></button>
-        <p id="mealText" class="meal-text">No restaurant yet</p>
-        <button class="btn" id="nextMeal" title="Next restaurant" data-icon="right" hidden></button>
-        <button class="btn" id="mealBtn" title="Edit restaurants" data-icon="utensils"></button>
-      </div>
-
-      <section class="stats-sec" aria-label="Stats">
-        <div class="stats-bar">
-          <div class="seg" id="statsSeg">
-            <button class="btn text" data-scope="all" title="All time">All</button>
-            <button class="btn text" data-scope="year">Year</button>
-            <button class="btn text" data-scope="month">Month</button>
-          </div>
-          <div class="period">
-            <button class="btn" id="prevPeriod" title="Previous" data-icon="left"></button>
-            <span id="periodLabel"></span>
-            <button class="btn" id="nextPeriod" title="Next" data-icon="right"></button>
-          </div>
-        </div>
-        <div id="statsBody"></div>
-        <p class="note" id="statsNote"></p>
-        <div id="daysList" class="days"></div>
-      </section>
-    </main>
-
-    <div id="toast" class="toast" role="status" hidden></div>
-
-    <dialog id="scoreDlg" class="ask score-help">
-      <div id="scoreHelp"></div>
-      <div class="ask-row">
-        <button type="button" class="btn text" data-score="close">Close</button>
-      </div>
-    </dialog>
-
-    <dialog id="readDlg" class="ask">
-      <p>Exit read-only mode?</p>
-      <div class="ask-row">
-        <button type="button" class="btn text" data-read="no">No</button>
-        <button type="button" class="btn text" data-read="yes">Yes</button>
-      </div>
-    </dialog>
-
-    <dialog id="removeMealDlg" class="ask">
-      <p class="ask-q">Remove <strong id="removeMealName"></strong>?</p>
-      <div class="ask-row">
-        <button type="button" class="btn text" data-remove="no">No</button>
-        <button type="button" class="btn text" data-remove="yes">Yes</button>
-      </div>
-    </dialog>
-
-    <dialog id="mealDlg" class="sheet">
-      <header class="sheet-head">
-        <strong>Restaurants</strong>
-        <button class="btn" data-close title="Close" data-icon="x"></button>
-      </header>
-      <div id="mealList" class="roster"></div>
-      <form id="mealForm" class="row">
-        <input id="newMeal" placeholder="Add restaurant" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="mealSuggest" />
-        <button class="btn" title="Add" data-icon="plus"></button>
-      </form>
-      <div id="mealSuggest" class="place-suggest"></div>
-    </dialog>
-
-    <dialog id="placeDlg" class="sheet">
-      <header class="sheet-head">
-        <strong id="placeTitle">Add restaurant</strong>
-        <button class="btn" data-close-place title="Close" data-icon="x"></button>
-      </header>
-      <form id="placeForm">
-        <input id="placeQuery" placeholder="Search restaurants" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="placeSuggest" />
-      </form>
-      <div id="placeSuggest" class="place-suggest"></div>
-    </dialog>
-
-    <script>
-      // When a new service worker takes over, reload so the page and its script stay in step.
-      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-neutral@0.7.17/fonts.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/core@0.7.17/src/reset.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/core@0.7.17/dist/astryx.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-neutral@0.7.17/dist/theme.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@19.3.1",
+          "react/": "https://esm.sh/react@19.3.1/",
+          "react-dom": "https://esm.sh/react-dom@19.3.1",
+          "react-dom/": "https://esm.sh/react-dom@19.3.1/",
+          "htm": "https://esm.sh/htm@3.1.1",
+          "swr": "https://esm.sh/swr@2.5.1?external=react",
+          "luxon": "https://esm.sh/luxon@3.7.2",
+          "lodash-es": "https://esm.sh/lodash-es@4.18.1",
+          "papaparse": "https://esm.sh/papaparse@5.7.1",
+          "@astryxdesign/core/": "https://esm.sh/*@astryxdesign/core@0.7.17/",
+          "@astryxdesign/theme-neutral/": "https://esm.sh/*@astryxdesign/theme-neutral@0.7.17/",
+          "@stylexjs/stylex": "https://esm.sh/@stylexjs/stylex@0.19.2",
+          "intl-messageformat": "https://esm.sh/intl-messageformat@11.2.9",
+          "lucide-react": "https://esm.sh/*lucide-react@1.66.0",
+          "lucide-react/": "https://esm.sh/*lucide-react@1.66.0/"
+        }
       }
     </script>
-    <script type="module" src="js/app.js?v=74"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script id="scoring">
+      // The scoring rules: plain functions with no page or network access.
+      // tests/scoring.test.mjs runs this block as it is.
+
+      /** Singles, Doubles or Triples, from the sides of a match. */
+      const gameOf = (sides) => (sides.length === 3 ? 'Triples' : sides[0].length === 2 ? 'Doubles' : 'Singles');
+
+      /**
+       * Matches tab rows (Date, Time, Side 1, Side 2, Side 3, Winner) as matches. Players on a side
+       * are joined with `+` and the winner is `Side 1`, `Side 2` or `Side 3`. A row that is not a
+       * full result is skipped. `row` is the match's position in the tab.
+       */
+      const parseMatches = (rows) =>
+        rows.flatMap(([date, time, s1, s2, s3, winner], row) => {
+          const names = (cell) => String(cell ?? '').split('+').map((n) => n.trim()).filter(Boolean);
+          const sides = [s1, s2, s3].map(names).filter((side) => side.length);
+          const win = Number(/^side\s*(\d)$/i.exec(String(winner ?? '').trim())?.[1]) - 1;
+          const ok = /^\d{4}-\d{2}-\d{2}$/.test(date) && sides.length >= 2 && sides[win];
+          return ok ? [{ row, date, time: String(time ?? '').trim(), sides, win, game: gameOf(sides) }] : [];
+        });
+
+      /** Scoring tab rows (Game, Winner) as the points each winning player gets: { Triples: 4, ... }. */
+      const pointTable = (rows) =>
+        Object.fromEntries(
+          rows.map(([game, points]) => [String(game ?? '').trim(), Number(points)]).filter(([game, points]) => game && Number.isFinite(points)),
+        );
+
+      /** Points per player for one match. The losers split what the winners gain, so a match sums to zero. */
+      const matchPoints = (match, table) => {
+        const winners = match.sides[match.win];
+        const losers = match.sides.filter((_, i) => i !== match.win).flat();
+        const gain = table[match.game] ?? 0;
+        const loss = gain && (-gain * winners.length) / losers.length;
+        return Object.fromEntries([...winners.map((p) => [p, gain]), ...losers.map((p) => [p, loss])]);
+      };
+
+      /** Totals per player: the score, and wins and games played for each game and in total. Best score first. */
+      const standings = (matches, table) => {
+        const by = {};
+        const record = () => ({ wins: 0, played: 0 });
+        for (const match of matches) {
+          const points = matchPoints(match, table);
+          match.sides.forEach((side, i) =>
+            side.forEach((player) => {
+              const r = (by[player] ??= { player, score: 0, Singles: record(), Doubles: record(), Triples: record(), Total: record() });
+              r.score += points[player];
+              for (const key of [match.game, 'Total']) {
+                r[key].played += 1;
+                r[key].wins += i === match.win ? 1 : 0;
+              }
+            }),
+          );
+        }
+        return Object.values(by).sort((a, b) => b.score - a.score || a.player.localeCompare(b.player));
+      };
+
+      /** The crown goes to the one top score and the poop to the one bottom score. A tie names nobody. */
+      const awards = (rows) => {
+        const only = (score) => {
+          const holders = rows.filter((r) => r.score === score);
+          return holders.length === 1 && rows.length > 1 ? holders[0].player : null;
+        };
+        return { crown: only(Math.max(...rows.map((r) => r.score))), poop: only(Math.min(...rows.map((r) => r.score))) };
+      };
+
+      /** `+4`, `-2`, `0`, `-1.5`. */
+      const signed = (points) => (points > 0 ? '+' : '') + Math.round(points * 10) / 10;
+    </script>
+
+    <script type="module">
+      import { createElement, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import htm from 'htm';
+      import useSWR from 'swr';
+      import Papa from 'papaparse';
+      import { DateTime } from 'luxon';
+      import { countBy, findLastIndex, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
+      import { Theme } from '@astryxdesign/core/theme';
+      import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+      import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+      import { Badge } from '@astryxdesign/core/Badge';
+      import { Banner } from '@astryxdesign/core/Banner';
+      import { Button } from '@astryxdesign/core/Button';
+      import { Card } from '@astryxdesign/core/Card';
+      import { Center } from '@astryxdesign/core/Center';
+      import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+      import { Divider } from '@astryxdesign/core/Divider';
+      import { Heading } from '@astryxdesign/core/Heading';
+      import { HStack } from '@astryxdesign/core/HStack';
+      import { IconButton } from '@astryxdesign/core/IconButton';
+      import { Link } from '@astryxdesign/core/Link';
+      import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+      import { Spinner } from '@astryxdesign/core/Spinner';
+      import { proportional, Table, useTableSortable } from '@astryxdesign/core/Table';
+      import { Text } from '@astryxdesign/core/Text';
+      import { useToast } from '@astryxdesign/core/Toast';
+      import { ToggleButton } from '@astryxdesign/core/ToggleButton';
+      import { VStack } from '@astryxdesign/core/VStack';
+
+      // The web app URL of apps-script/Code.gs. While it is empty the page reads the public sheet
+      // and cannot change it. `?api=<url>` uses another script, and `?api=` none.
+      const API_URL = '';
+      const API = new URLSearchParams(location.search).get('api') ?? API_URL;
+      const SHEET = 'https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48';
+      const REPO = 'https://github.com/vtlinh/racquetball-tracker';
+      const CHAT = 'https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t';
+      const COMMIT = '__GIT_SHA__'; // `npm run site` writes the commit here.
+      const ZONE = 'America/New_York';
+      const TABS = ['Players', 'Matches', 'Scoring', 'Restaurants'];
+      const MAX_ON_COURT = 4;
+
+      const html = htm.bind(createElement);
+      const fa = (name, kind = 'solid') => html`<i className=${`fa-${kind} fa-${name}`} aria-hidden="true" />`;
+
+      // ---- The sheet ----
+
+      const csv = async (tab) => {
+        const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=1&sheet=${tab}`);
+        return Papa.parse(await res.text(), { skipEmptyLines: true }).data.slice(1);
+      };
+      const load = async () => {
+        if (API) return (await fetch(API)).json();
+        return Object.fromEntries(await Promise.all(TABS.map(async (tab) => [tab, await csv(tab)])));
+      };
+
+      // Changes go out one at a time. Each carries the `rev` of the sheet it was made from, and the
+      // script refuses it when another phone got there first. After one fails, the changes queued
+      // behind it are dropped, because they were made from a sheet that is gone.
+      const STALE = 'Someone else just changed the sheet. Try again.';
+      const sync = { rev: undefined, busy: 0, dropped: 0, queue: Promise.resolve() };
+      const send = (set, dropped = sync.dropped) => {
+        const sent = sync.queue.then(async () => {
+          if (dropped !== sync.dropped) return;
+          const body = JSON.stringify({ rev: sync.rev, set });
+          const res = await (await fetch(API, { method: 'POST', body })).json();
+          sync.rev = res.rev;
+          if (res.stale) throw new Error(STALE);
+        });
+        sync.queue = sent.catch(() => {});
+        return sent;
+      };
+
+      // ---- The lineup ----
+
+      const teamKey = (team) => [...team].sort().join('+');
+      const matchupKey = (sides) => sides.map(teamKey).sort().join(' v ');
+      /** The pair that won the last doubles match. They are not teamed up again right away. */
+      const lastWinners = (history) => {
+        const last = history.at(-1);
+        return last?.game === 'Doubles' ? teamKey(last.sides[last.win]) : null;
+      };
+
+      /** Sides for the players on court. Four play doubles, in the pairing used least today. */
+      const split = (court, history, avoid) => {
+        if (court.length !== 4) return court.map((p) => [p]);
+        const [a, b, c, d] = shuffle(court);
+        const doubles = history.filter((m) => m.game === 'Doubles');
+        const pairs = countBy(doubles.flatMap((m) => m.sides.map(teamKey)));
+        const matchups = countBy(doubles, (m) => matchupKey(m.sides));
+        const options = [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]]
+          .filter((sides) => !sides.some((team) => teamKey(team) === lastWinners(history)));
+        const fresh = options.filter((sides) => matchupKey(sides) !== avoid);
+        const used = (sides) => sumBy(sides, (team) => pairs[teamKey(team)] || 0) + 0.1 * (matchups[matchupKey(sides)] || 0);
+        return minBy(fresh.length ? fresh : options, used);
+      };
+
+      /**
+       * Who plays next. Past four players, the last match's losers sit first and its winners last,
+       * then whoever played most today.
+       */
+      const plan = (here, history) => {
+        const last = history.at(-1);
+        const played = countBy(history.flatMap((m) => m.sides.flat()));
+        const stays = (p) => (!last ? 1 : last.sides[last.win].includes(p) ? 2 : last.sides.flat().includes(p) ? 0 : 1);
+        const sitFirst = orderBy(shuffle(here), [stays, (p) => -(played[p] || 0)]);
+        const bench = sitFirst.slice(0, Math.max(0, here.length - MAX_ON_COURT));
+        return { sides: split(without(here, ...bench), history), bench };
+      };
+
+      // ---- Dinner ----
+
+      /** A preference of `-Doug, -Nate` makes a place an option only when Doug and Nate are both out. */
+      const isOpen = (place, here) => {
+        const out = [...place.preferences.matchAll(/-\s*([^,;]+)/g)].map((m) => m[1].trim());
+        return !out.length || (!!here.length && out.every((name) => !here.includes(name)));
+      };
+
+      /**
+       * The place for the last of `days`, a list of who was there on each game day. Each day takes
+       * the next cuisine in tab order, places that share a cuisine take turns, and a cuisine with
+       * no open place is skipped.
+       */
+      const dinner = (places, days) => {
+        const cuisines = uniq(places.map((p) => p.cuisine));
+        const used = {};
+        let at = 0;
+        let pick;
+        for (const here of days) {
+          for (let tries = 0; tries < cuisines.length; tries++) {
+            const cuisine = cuisines[at++ % cuisines.length];
+            const open = places.filter((p) => p.cuisine === cuisine && isOpen(p, here));
+            if (!open.length) continue;
+            used[cuisine] = (used[cuisine] || 0) + 1;
+            pick = open[(used[cuisine] - 1) % open.length];
+            break;
+          }
+        }
+        return pick;
+      };
+
+      // ---- The page ----
+
+      const playersIn = (matches) => uniq(matches.flatMap((m) => m.sides.flat()));
+      /** `20:09` as `8:09 PM`. */
+      const clock = (time) => {
+        const at = DateTime.fromFormat(time, 'H:mm');
+        return at.isValid ? at.toFormat('h:mm a') : '';
+      };
+
+      function Dinner({ places, days }) {
+        const [shift, setShift] = useState(0);
+        const open = places.filter((p) => isOpen(p, days.at(-1)));
+        const first = open.indexOf(dinner(places, days));
+        if (first < 0) return null;
+        const place = open[(((first + shift) % open.length) + open.length) % open.length];
+        const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name} ${place.address}`)}`;
+        const arrow = (label, icon, by) => html`
+          <${IconButton} label=${label} icon=${fa(icon)} variant="ghost" size="sm" isDisabled=${open.length < 2} onClick=${() => setShift(shift + by)} />
+        `;
+        return html`
+          <${HStack} gap=${1} vAlign="center" wrap="wrap">
+            ${fa('utensils')}
+            <${Link} href=${map} isExternalLink>${place.name}<//>
+            <${Text} color="secondary">${place.cuisine}<//>
+            ${arrow('Previous place', 'chevron-left', -1)}
+            ${arrow('Next place', 'chevron-right', 1)}
+          <//>
+        `;
+      }
+
+      function Lineup({ sides, bench, history, canEdit, onChange, onWin }) {
+        const [picked, setPicked] = useState(null);
+        const toast = useToast();
+        const court = sides.flat();
+        const change = (lineup) => (setPicked(null), onChange(lineup));
+        const tap = (name) => {
+          setPicked(picked ? null : name);
+          if (!picked || picked === name) return;
+          const swap = (p) => (p === picked ? name : p === name ? picked : p);
+          const next = { sides: sides.map((side) => side.map(swap)), bench: bench.map(swap) };
+          if (bench.includes(picked) !== bench.includes(name)) next.sides = split(next.sides.flat(), history);
+          else if (next.sides.some((team) => teamKey(team) === lastWinners(history)))
+            return toast({ body: 'The last winners do not team up again right away.', type: 'error', isAutoHide: true });
+          onChange(next);
+        };
+        const player = (name) => html`
+          <${ToggleButton} key=${name} label=${name} size="sm" isPressed=${picked === name} isDisabled=${!canEdit} onPressedChange=${() => tap(name)}>
+            ${name}
+          <//>
+        `;
+        const action = (label, icon, lineup) => html`
+          <${Button} label=${label} icon=${fa(icon)} variant="secondary" size="sm" onClick=${() => change(lineup())} />
+        `;
+        return html`
+          <${VStack} gap=${2}>
+            ${sides.map(
+              (side, i) => html`
+                <${VStack} gap=${2} key=${i}>
+                  ${i > 0 && html`<${Divider} label="vs" />`}
+                  <${HStack} gap=${1} vAlign="center" hAlign="between">
+                    <${HStack} gap=${1} wrap="wrap">${side.map(player)}<//>
+                    ${sides.length > 1 &&
+                    html`
+                      <${Button} label="Won" icon=${fa('trophy')} variant="primary" size="sm" isDisabled=${!canEdit} onClick=${() => (setPicked(null), onWin(i))} />
+                    `}
+                  <//>
+                <//>
+              `,
+            )}
+            ${bench.length > 0 &&
+            html`
+              <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                <${Text} color="secondary">Sitting out<//>
+                ${bench.map(player)}
+              <//>
+            `}
+            ${canEdit &&
+            html`
+              <${HStack} gap=${1} wrap="wrap">
+                ${court.length === 4 &&
+                action('Shuffle', 'shuffle', () => ({ sides: split(court, history, matchupKey(sides)), bench }))}
+                ${court.includes(picked) &&
+                court.length > 2 &&
+                action(`Sit ${picked} out`, 'chair', () => ({ sides: split(without(court, picked), history), bench: [...bench, picked] }))}
+                ${bench.includes(picked) &&
+                court.length < MAX_ON_COURT &&
+                action(`Put ${picked} in`, 'person-running', () => ({ sides: split([...court, picked], history), bench: without(bench, picked) }))}
+              <//>
+            `}
+            ${canEdit && court.length > 1 && html`<${Text} type="supporting" color="secondary">Tap two players to swap them.<//>`}
+          <//>
+        `;
+      }
+
+      function Results({ matches, table, canEdit, onWinner, onDelete }) {
+        const [doomed, setDoomed] = useState(null);
+        const totals = standings(matches, table);
+        const { crown, poop } = awards(totals);
+        if (!matches.length) return html`<${Text} color="secondary">No results yet.<//>`;
+        return html`
+          <${VStack} gap=${2}>
+            <${HStack} gap=${1} wrap="wrap">
+              ${totals.map(
+                (r) => html`
+                  <${Badge}
+                    key=${r.player}
+                    label=${`${r.player} ${signed(r.score)}`}
+                    variant=${r.score > 0 ? 'success' : r.score < 0 ? 'error' : 'neutral'}
+                    icon=${r.player === crown ? fa('crown') : r.player === poop ? fa('poo') : undefined}
+                  />
+                `,
+              )}
+            <//>
+            ${matches.map(
+              (m) => html`
+                <${HStack} key=${m.row} gap=${1} vAlign="center" hAlign="between">
+                  <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                    <${Text} type="supporting" color="secondary" hasTabularNumbers>${clock(m.time)}<//>
+                    ${m.sides.map((side, i) => {
+                      const names = side.join(' + ');
+                      const won = i === m.win;
+                      return canEdit
+                        ? html`
+                            <${ToggleButton} key=${i} label=${names} size="sm" isPressed=${won} pressedIcon=${fa('trophy')} onPressedChange=${() => won || onWinner(m, i)}>
+                              ${names}
+                            <//>
+                          `
+                        : html`<${Badge} key=${i} label=${names} variant=${won ? 'success' : 'neutral'} icon=${won ? fa('trophy') : undefined} />`;
+                    })}
+                  <//>
+                  ${canEdit &&
+                  html`<${IconButton} label="Delete result" icon=${fa('trash')} variant="ghost" size="sm" onClick=${() => setDoomed(m)} />`}
+                <//>
+              `,
+            )}
+            <${AlertDialog}
+              isOpen=${!!doomed}
+              onOpenChange=${(isOpen) => !isOpen && setDoomed(null)}
+              title="Delete this result?"
+              description=${doomed?.sides.map((side) => side.join(' + ')).join(' vs ')}
+              actionLabel="Delete"
+              actionVariant="destructive"
+              onAction=${() => (onDelete(doomed), setDoomed(null))}
+            />
+          <//>
+        `;
+      }
+
+      function Stats({ matches, table, today }) {
+        const [scope, setScope] = useState('all');
+        const [back, setBack] = useState(0);
+        const [sort, setSort] = useState([{ sortKey: 'score', direction: 'descending' }]);
+        const sortable = useTableSortable({ sort, onSortChange: setSort });
+        const [unit, key, label] = { year: ['years', 'yyyy', 'yyyy'], month: ['months', 'yyyy-MM', 'LLLL yyyy'] }[scope] ?? [];
+        const period = unit ? DateTime.fromISO(today).minus({ [unit]: back }) : null;
+        const prefix = period?.toFormat(key) ?? '';
+        const rows = standings(matches.filter((m) => m.date.startsWith(prefix)), table);
+        const { crown, poop } = awards(rows);
+        // A column sorts by win rate. A player with no games in it stays last in both directions.
+        const [by] = sort;
+        const rate = (r, game) => (r[game].played ? r[game].wins / r[game].played : null);
+        const value = (r) => (by.sortKey === 'score' ? r.score : rate(r, by.sortKey));
+        const order = ['asc', by?.direction === 'ascending' ? 'asc' : 'desc'];
+        const sorted = by ? orderBy(rows, [(r) => value(r) == null, value], order) : rows;
+        const player = (r) => html`
+          <${HStack} gap=${1} vAlign="center">
+            <${Text} weight="semibold" textWrap="nowrap">${r.player}<//>
+            ${r.player === crown ? fa('crown') : r.player === poop ? fa('poo') : null}
+          <//>
+        `;
+        const record = (game) => (r) =>
+          r[game].played
+            ? html`
+                <${VStack} gap=${0} hAlign="end">
+                  <${Text} hasTabularNumbers>${Math.round(100 * rate(r, game))}%<//>
+                  <${Text} type="supporting" color="secondary" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
+                <//>
+              `
+            : html`<${Text} color="disabled">–<//>`;
+        const score = (r) => html`<${Text} weight="semibold" hasTabularNumbers>${signed(r.score)}<//>`;
+        const number = { width: proportional(1, { minWidth: 56 }), sortable: true, align: 'end' }; // Six columns fit a 360px phone.
+        const columns = [
+          { key: 'player', header: 'Player', width: number.width, renderCell: player },
+          ...Object.entries({ Singles: '1v1', Doubles: '2v2', Triples: 'Tri', Total: 'All' }).map(([game, header]) => ({
+            key: game,
+            header,
+            ...number,
+            renderCell: record(game),
+          })),
+          { key: 'score', header: 'Pts', ...number, renderCell: score },
+        ];
+        const arrow = (label, icon, isDisabled, to) => html`
+          <${IconButton} label=${label} icon=${fa(icon)} variant="ghost" size="sm" isDisabled=${isDisabled} onClick=${() => setBack(to)} />
+        `;
+        return html`
+          <${VStack} gap=${3}>
+            <${HStack} gap=${2} vAlign="center" hAlign="between" wrap="wrap">
+              <${SegmentedControl} label="Period" size="sm" value=${scope} onChange=${(next) => (setScope(next), setBack(0))}>
+                <${SegmentedControlItem} value="all" label="All" />
+                <${SegmentedControlItem} value="year" label="Year" />
+                <${SegmentedControlItem} value="month" label="Month" />
+              <//>
+              ${period &&
+              html`
+                <${HStack} gap=${1} vAlign="center">
+                  ${arrow('Earlier', 'chevron-left', !(matches[0]?.date.slice(0, prefix.length) < prefix), back + 1)}
+                  <${Text} weight="semibold">${period.toFormat(label)}<//>
+                  ${arrow('Later', 'chevron-right', !back, back - 1)}
+                <//>
+              `}
+            <//>
+            <${Table}
+              data=${sorted}
+              columns=${columns}
+              idKey="player"
+              density="compact"
+              plugins=${{ sort: sortable }}
+              emptyState=${html`<${Text} color="secondary">No games in this period.<//>`}
+            />
+          <//>
+        `;
+      }
+
+      function ScoreNote({ table, isOpen, onOpenChange }) {
+        const shapes = { Triples: [['A'], ['B'], ['C']], Singles: [['A'], ['B']], Doubles: [['A', 'B'], ['C', 'D']] };
+        const games = orderBy(Object.keys(shapes), (game) => -(table[game] ?? 0));
+        const colors = ['purple', 'blue', 'teal'];
+        return html`
+          <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
+            <${DialogHeader} title="Scoring" onOpenChange=${onOpenChange} />
+            <${VStack} gap=${2} padding=${4}>
+              <${Text}>Winning, from hardest to easiest: ${games.join(' > ')}<//>
+              ${games.map((game, i) => {
+                const sides = shapes[game];
+                const points = matchPoints({ sides, win: 0, game }, table);
+                const losers = sides.slice(1).flat();
+                const each = (team, one) => (team.length > 1 ? `each of the two ${one}s` : `the ${one}`);
+                return html`
+                  <${VStack} key=${game} gap=${0.5} hAlign="start">
+                    <${Badge} label=${`${i + 1}. ${game}`} variant=${colors[i]} />
+                    <${Text}>
+                      ${signed(points.A)} for ${each(sides[0], 'winner')}, ${signed(points[losers[0]])} for ${each(losers, 'loser')}
+                    <//>
+                  <//>
+                `;
+              })}
+              <${Text} type="supporting" color="secondary">Every match sums to zero. The points are on the sheet's Scoring tab.<//>
+            <//>
+          <//>
+        `;
+      }
+
+      function App() {
+        const toast = useToast();
+        const [date, setDate] = useState(null);
+        const [locked, setLocked] = useState(localStorage.getItem('locked') === '1');
+        const [steps, setSteps] = useState({ undo: [], redo: [] });
+        const [note, setNote] = useState(false);
+        const { data, error, mutate } = useSWR('sheet', load, {
+          refreshInterval: 10000,
+          isPaused: () => sync.busy > 0,
+          // A change made on another phone ends this phone's undo history.
+          onSuccess: (fresh) => {
+            if (fresh.rev === sync.rev) return;
+            sync.rev = fresh.rev;
+            setSteps({ undo: [], redo: [] });
+          },
+        });
+        if (!data) {
+          return error
+            ? html`<${Banner} status="error" title="Could not load the sheet" description="Check the connection and reload." />`
+            : html`<${Center} minHeight=${240}><${Spinner} size="lg" label="Loading the sheet" /><//>`;
+        }
+
+        const now = DateTime.now().setZone(ZONE);
+        const today = now.toISODate();
+        const day = date ?? today;
+        const canEdit = !!API && !locked;
+        const matches = parseMatches(data.Matches);
+        const table = pointTable(data.Scoring);
+        const places = data.Restaurants.map(([name, cuisine, preferences = '', address]) => ({ name, cuisine, preferences, address }));
+        const roster = data.Players.map(([name]) => name).filter(Boolean);
+        // A player's status counts only on the day it was written.
+        const status = Object.fromEntries(data.Players.map(([name, status, day]) => [name, day === today ? status : '']));
+        const sides = [1, 2, 3].map((n) => roster.filter((p) => status[p] === `Side ${n}`)).filter((side) => side.length);
+        const bench = roster.filter((p) => status[p] === 'Bench');
+        const here = [...sides.flat(), ...bench];
+        const gameDays = uniq(matches.map((m) => m.date)).sort();
+        const dayMatches = matches.filter((m) => m.date === day);
+        const earlier = gameDays.findLast((d) => d < day);
+        const later = gameDays.find((d) => d > day && d < today) ?? (day < today ? today : undefined);
+        // Who was there on each game day up to the one shown: whoever played, and today whoever is checked in.
+        const attendance = [...gameDays.filter((d) => d < day), day].map((d) =>
+          uniq([...playersIn(matches.filter((m) => m.date === d)), ...(d === today ? here : [])]),
+        );
+
+        const write = async (set) => {
+          sync.busy += 1;
+          mutate({ ...data, ...set }, { revalidate: false });
+          try {
+            await send(set);
+          } catch (err) {
+            sync.dropped += 1;
+            setSteps({ undo: [], redo: [] });
+            const body = err.message === STALE ? STALE : 'Could not save. Check the connection.';
+            toast({ body, type: 'error', isAutoHide: true });
+          } finally {
+            sync.busy -= 1;
+            if (!sync.busy) mutate();
+          }
+        };
+        const snapshot = () => ({ Players: data.Players, Matches: data.Matches });
+        const save = (set) => {
+          setSteps({ undo: [...steps.undo, snapshot()], redo: [] });
+          write(set);
+        };
+        const step = (from, to) => {
+          setSteps({ [from]: steps[from].slice(0, -1), [to]: [...steps[to], snapshot()] });
+          write(steps[from].at(-1));
+        };
+        const lineupRows = (lineup) =>
+          roster.map((name) => {
+            const side = lineup.sides.findIndex((s) => s.includes(name));
+            const next = side >= 0 ? `Side ${side + 1}` : lineup.bench.includes(name) ? 'Bench' : '';
+            return [name, next, next && today];
+          });
+        const win = (i) => {
+          const time = day === today ? now.toFormat('HH:mm') : '';
+          const row = [day, time, ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
+          const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= day) + 1, 0, row);
+          save({ Matches, Players: lineupRows(plan(here, parseMatches(Matches).filter((m) => m.date === day))) });
+        };
+
+        const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
+        const remove = (m) => save({ Matches: data.Matches.filter((_, at) => at !== m.row) });
+        const checkIn = (name, isHere) => save({ Players: lineupRows(plan(isHere ? [...here, name] : without(here, name), dayMatches)) });
+
+        const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="ghost" size="sm" ...${props} />`;
+        const link = (label, icon, href) => button(label, icon, { href, target: '_blank', rel: 'noopener' });
+        return html`
+          <${Center} axis="horizontal" paddingInline=${2} paddingBlock=${3}>
+            <${VStack} gap=${3} width="100%" maxWidth=${640}>
+              <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
+                <${Heading} level=${1}>Racquetball<//>
+                <${HStack} gap=${0.5} vAlign="center">
+                  ${button('Undo', 'rotate-left', { isDisabled: !canEdit || !steps.undo.length, onClick: () => step('undo', 'redo') })}
+                  ${button('Redo', 'rotate-right', { isDisabled: !canEdit || !steps.redo.length, onClick: () => step('redo', 'undo') })}
+                  <${ToggleButton}
+                    label=${API ? (locked ? 'Read-only. Tap to allow changes' : 'Make this phone read-only') : 'Read-only'}
+                    icon=${fa('lock-open')}
+                    pressedIcon=${fa('lock')}
+                    size="sm"
+                    isIconOnly
+                    isDisabled=${!API}
+                    isPressed=${!canEdit}
+                    onPressedChange=${(next) => (localStorage.setItem('locked', next ? '1' : '0'), setLocked(next))}
+                  />
+                  ${button('How scoring works', 'circle-info', { onClick: () => setNote(true) })}
+                  ${link('The sheet', 'table', SHEET)}
+                  ${link('WhatsApp group', ['whatsapp', 'brands'], CHAT)}
+                  ${link('This version on GitHub', ['github', 'brands'], /^[0-9a-f]{40}$/.test(COMMIT) ? `${REPO}/commit/${COMMIT}` : REPO)}
+                <//>
+              <//>
+
+              <${Card}>
+                <${VStack} gap=${3}>
+                  <${HStack} gap=${1} vAlign="center" hAlign="between">
+                    ${button('Earlier day', 'chevron-left', { isDisabled: !earlier, onClick: () => setDate(earlier) })}
+                    <${Heading} level=${2}>${day === today ? 'Today, ' : ''}${DateTime.fromISO(day).toFormat('ccc LLL d')}<//>
+                    ${button('Later day', 'chevron-right', { isDisabled: !later, onClick: () => setDate(later === today ? null : later) })}
+                  <//>
+                  <${Dinner} key=${day} places=${places} days=${attendance} />
+                  <${Divider} />
+                  <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                    <${Text} color="secondary">Here<//>
+                    ${roster.map(
+                      (name) => html`
+                        <${ToggleButton}
+                          key=${name}
+                          label=${name}
+                          size="sm"
+                          isDisabled=${!canEdit}
+                          isPressed=${here.includes(name)}
+                          onPressedChange=${(isHere) => checkIn(name, isHere)}
+                        >
+                          ${name}
+                        <//>
+                      `,
+                    )}
+                  <//>
+                  ${here.length > 0 &&
+                  html`
+                    <${Lineup}
+                      sides=${sides}
+                      bench=${bench}
+                      history=${dayMatches}
+                      canEdit=${canEdit}
+                      onChange=${(lineup) => save({ Players: lineupRows(lineup) })}
+                      onWin=${win}
+                    />
+                  `}
+                <//>
+              <//>
+
+              <${Card}>
+                <${VStack} gap=${3}>
+                  <${Heading} level=${2}>Results<//>
+                  <${Results} matches=${dayMatches} table=${table} canEdit=${canEdit} onWinner=${setWinner} onDelete=${remove} />
+                <//>
+              <//>
+
+              <${Card} padding=${2}>
+                <${VStack} gap=${3}>
+                  <${Heading} level=${2}>Stats<//>
+                  <${Stats} matches=${matches} table=${table} today=${today} />
+                <//>
+              <//>
+              <${ScoreNote} table=${table} isOpen=${note} onOpenChange=${setNote} />
+            <//>
+          <//>
+        `;
+      }
+
+      // Earlier versions installed a service worker. This page has none.
+      navigator.serviceWorker?.getRegistrations().then((found) => found.forEach((worker) => worker.unregister()));
+      createRoot(document.getElementById('root')).render(html`<${Theme} theme=${neutralTheme}><${App} /><//>`);
+    </script>
   </body>
 </html>
