@@ -270,7 +270,7 @@
       const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, dd-LLL-yy');
       /** The crown and the poop are the two emoji on the page. Every other icon is Font Awesome. */
       const mark = (player, { crown, poop }) => (player === crown ? '👑' : player === poop ? '💩' : undefined);
-      const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="secondary" ...${props} />`;
+      const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="primary" ...${props} />`;
       const link = (label, icon, href) => button(label, icon, { href, target: '_blank', rel: 'noopener' });
 
       /**
@@ -355,7 +355,7 @@
           const trophy =
             canEdit &&
             html`
-              <${IconButton} label=${`${side.join(' + ')} won`} icon=${fa('trophy')} variant="ghost" size="lg" onClick=${() => (setPicked(null), onWin(i))} />
+              <${IconButton} label=${`${side.join(' + ')} won`} icon=${fa('trophy')} variant="primary" size="lg" onClick=${() => (setPicked(null), onWin(i))} />
             `;
           return html`
             <${HStack} key=${i} gap=${1} vAlign="center" padding=${padding}>
@@ -519,7 +519,7 @@
               html`
                 <${HStack} gap=${0.5}>
                   ${button('Change the winner', 'right-left', { size: 'sm', onClick: () => onWinner(m, (m.win + 1) % m.sides.length) })}
-                  ${button('Delete this result', 'xmark', { size: 'sm', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
+                  ${button('Delete this result', 'trash', { size: 'sm', variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
                 <//>
               `}
             <//>
@@ -622,7 +622,7 @@
             />
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
-              <${IconButton} label="How scoring works" icon=${fa('circle-info')} variant="ghost" size="sm" onClick=${onInfo} />
+              <${IconButton} label="How scoring works" icon=${fa('circle-info')} variant="primary" size="sm" onClick=${onInfo} />
             <//>
             ${dates.map(
               (date) => html`
@@ -791,7 +791,7 @@
                     isDisabled: sides.flat().length !== 4,
                     onClick: () => setLineup({ sides: split(sides.flat(), dayMatches, matchupKey(sides)), bench }),
                   })}
-                  <${ToggleButton} label="Read only" icon=${fa('eye')} isIconOnly isDisabled=${!API} isPressed=${!canEdit} onPressedChange=${readOnly} />
+                  ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { isDisabled: !API, onClick: () => readOnly(canEdit) })}
               <//>
 
               <${Lineup}
@@ -833,7 +833,10 @@
 
       // Earlier versions installed a service worker. This page has none.
       navigator.serviceWorker?.getRegistrations().then((found) => found.forEach((worker) => worker.unregister()));
-      createRoot(document.getElementById('root')).render(html`<${Theme} theme=${neutralTheme}><${App} /><//>`);
+      // The neutral theme's buttons are black and white. This gives its accent the theme's own blue,
+      // the one behind a present player's box, so everything that can be tapped is the same blue.
+      const BLUE = { '--color-accent': 'var(--color-background-blue)', '--color-on-accent': 'var(--color-text-blue)' };
+      createRoot(document.getElementById('root')).render(html`<${Theme} theme=${neutralTheme}><div style=${BLUE}><${App} /></div><//>`);
     </script>
   </body>
 </html>
