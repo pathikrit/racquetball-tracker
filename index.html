@@ -700,8 +700,8 @@
         const table = pointTable(data.Scoring);
         const places = data.Restaurants.map(([name, cuisine, preferences = '', where = '']) => ({ name, cuisine, preferences, where }));
         const roster = data.Players.map(([name]) => name).filter(Boolean);
-        // A player's status counts only on the day it was written.
-        const status = Object.fromEntries(data.Players.map(([name, status, day]) => [name, day === today ? status : '']));
+        // A status stays until someone changes it, so a new day starts with the last lineup.
+        const status = Object.fromEntries(data.Players.map(([name, status = '']) => [name, status]));
         const sides = [1, 2, 3].map((n) => roster.filter((p) => status[p] === `Side ${n}`)).filter((side) => side.length);
         const bench = roster.filter((p) => status[p] === 'Bench');
         // Resting players are here but take no turn until they choose to play again.
@@ -746,7 +746,7 @@
           roster.map((name) => {
             const side = lineup.sides.findIndex((s) => s.includes(name));
             const next = side >= 0 ? `Side ${side + 1}` : lineup.bench.includes(name) ? 'Bench' : rest.includes(name) ? 'Rest' : '';
-            return [name, next, next && today];
+            return [name, next];
           });
         const setLineup = (lineup) => save({ Players: lineupRows(lineup) });
         const setState = (name, state) => {
