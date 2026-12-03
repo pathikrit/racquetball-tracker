@@ -320,7 +320,7 @@ function recordCell(wins, played) {
   const w = +wins || 0;
   const p = +played || 0;
   if (!p) return '–';
-  return `${w}/${p} <span class="rec-pct">(${Math.round((w / p) * 100)}%)</span>`;
+  return `${w}/${p} <span class="aside">(${Math.round((w / p) * 100)}%)</span>`;
 }
 
 function renderStats() {
@@ -482,7 +482,7 @@ function attendanceMap() {
 }
 
 function placeHtml(place, withIcon) {
-  const cuisine = place.cuisine ? ` (${esc(place.cuisine)})` : '';
+  const cuisine = place.cuisine ? ` <span class="aside">(${esc(place.cuisine)})</span>` : '';
   const body = `${withIcon ? icon('utensils') : ''}<strong>${esc(place.name)}</strong>${cuisine}`;
   const url = L.googleMapsUrl(place);
   if (!url) return `<span class="meal-link">${body}</span>`;

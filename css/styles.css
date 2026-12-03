@@ -76,6 +76,12 @@ button:disabled {
 .small {
   font-size: 13px;
 }
+/* A dimmer, smaller aside beside a value: a win percent, a cuisine. */
+.aside {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 500;
+}
 [hidden]:not(option) {
   display: none !important;
 }
@@ -705,11 +711,6 @@ table.stats {
 }
 .stats td:first-child {
   font-weight: 600;
-}
-.rec-pct {
-  color: var(--muted);
-  font-size: 0.85em;
-  font-weight: 500;
 }
 p.stats.empty {
   margin: 0;
