@@ -37,10 +37,10 @@ test('restaurant rows are trimmed and a name is listed once', () => {
   );
 });
 
-test('a Without preference names the players who have to be out', () => {
-  assert.deepEqual(L.mustBeOut('Without Doug, Nate'), ['Doug', 'Nate']);
-  assert.deepEqual(L.mustBeOut(' without doug and Nate.'), ['doug', 'Nate']);
-  assert.deepEqual(L.mustBeOut('Without Nate'), ['Nate']);
+test('a preference names the players who have to be out', () => {
+  assert.deepEqual(L.mustBeOut('-Doug, -Nate'), ['Doug', 'Nate']);
+  assert.deepEqual(L.mustBeOut(' - doug ,-Nate '), ['doug', 'Nate']);
+  assert.deepEqual(L.mustBeOut('-Nate'), ['Nate']);
   assert.deepEqual(L.mustBeOut('Cash only'), []);
   assert.deepEqual(L.mustBeOut(''), []);
 });
@@ -92,7 +92,7 @@ test('dinner follows the cuisines in list order, and places that share one take 
   // The sheet decides the rotation: reorder the rows, or change a preference, and the picks follow.
   const mine = [
     { name: 'Pho', cuisine: 'Vietnamese' },
-    { name: 'Tacos', cuisine: 'Mexican', preferences: 'Without Rick' },
+    { name: 'Tacos', cuisine: 'Mexican', preferences: '-Rick' },
     { name: 'Burritos', cuisine: 'mexican' },
     { name: 'Diner' },
   ];
@@ -102,24 +102,6 @@ test('dinner follows the cuisines in list order, and places that share one take 
   );
   assert.equal(L.restaurantFor('2026-01-02', L.withoutRestaurant(list, 'lulu'), days, everyone), 'Obaltan');
   assert.ok(L.googleMapsUrl(list[0]).includes('Viva%20Margarita%20774%20Main%20St'));
-});
-
-test('a list saved before the Restaurants tab keeps its removals and its added places', () => {
-  const old = [
-    { name: 'Viva Margarita', weight: 1, slot: 'mexican', cuisine: 'Mexican', address: '774 Main St, Hackensack, NJ 07601' },
-    { name: 'Lulu', weight: 1, slot: 'lulu', removed: true },
-    { name: 'Obaltan', weight: 3, slot: 'kbbq', lat: 40.83, lng: -73.98 },
-    { name: 'Pho Place', weight: 2, address: '1 A St', lat: 1, lng: 2 },
-    { name: 'Gone Diner', weight: 1, removed: true },
-  ];
-  const list = L.savedRestaurants(old);
-  assert.deepEqual(
-    list.map((r) => r.name),
-    ['Viva Margarita', 'Old Bukhara', 'Obaltan', 'The Kalbi', 'Cast Iron Pot', 'ReBar', 'Pho Place'],
-  );
-  assert.deepEqual(list.at(-1), { name: 'Pho Place', address: '1 A St' });
-  assert.equal(list.find((r) => r.name === 'Old Bukhara').preferences, 'Without Doug, Nate');
-  assert.deepEqual(L.savedRestaurants(list), list, 'a list already in the new shape is kept as it is');
 });
 
 test('the restaurant arrows wrap around the list', () => {
@@ -459,9 +441,13 @@ test('a win stores the real instant and times are shown in Eastern Time', () => 
   s = L.recordWin(s, 0, rng, winter);
   s = L.recordWin(s, 0, rng, summer);
   const matches = L.matchRows(s.date, s.history);
-  assert.equal(matches[0][9], L.formatTimeET(t, 'hhmm'));
-  assert.equal(matches[1][9], '13:30');
-  assert.equal(matches[2][9], '12:05');
+  assert.equal(matches[0][1], L.formatTimeET(t, 'hhmm'));
+  assert.equal(matches[1][1], '13:30');
+  assert.equal(matches[2][1], '12:05');
+  assert.equal(L.formatTimeET(L.easternMs('2026-01-15', '13:30'), 'hhmm'), '13:30');
+  assert.equal(L.easternMs('2026-01-15', '13:30'), Date.parse('2026-01-15T18:30:00Z'));
+  assert.equal(L.easternMs('2026-07-15', '12:05'), Date.parse('2026-07-15T16:05:00Z'));
+  assert.equal(L.easternMs('2026-07-15', ''), 0);
 });
 
 test('a day is written as match rows and totaled per player', () => {
@@ -471,10 +457,18 @@ test('a day is written as match rows and totaled per player', () => {
   const matches = L.matchRows(s.date, s.history);
   assert.equal(matches.length, 6);
   assert.ok(
-    matches.every((r) => r[0] === s.date && r[1] === s.date),
+    matches.every((r) => r[0] === s.date && /^Side [12]$/.test(r[5])),
     'rows are keyed by date',
   );
-  assert.equal(matches[0][3], '2v2');
+  assert.equal(matches[0].length, 7);
+  const back = L.logFromRows(matches)[s.date];
+  assert.deepEqual(
+    back.map((m) => [m.sides, m.win, m.out]),
+    s.history.map((m) => [m.sides, m.win, m.out]),
+    'the rows read back as the same results',
+  );
+  assert.deepEqual(L.logFromRows([['', '10:00', 'A', 'B', '', 'Side 1'], ['2026-01-01', '', 'A', '', '', 'Side 1'], ['2026-01-01', '', 'A', 'B', '', 'Side 3']]), {});
+  assert.equal(L.logFromRows([['2026-01-01', '9:05', 'A + B', 'C+D', '', 'C+D', 'E']])['2026-01-01'][0].win, 1);
   const totals = L.dayTotals(s.date, s.history, TABLE);
   assert.equal(totals.length, 5);
   assert.equal(totals.reduce((n, r) => n + r.played, 0), 24);

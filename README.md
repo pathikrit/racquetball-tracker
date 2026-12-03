@@ -3,7 +3,7 @@
 An installable web app (PWA) that picks fair, random lineups for 2v2 racquetball. It records results in a Google Sheet and totals the daily, monthly and yearly stats from them.
 
 **App:** https://vtlinh.github.io/racquetball-tracker/
-**Sheet:** [2v2 Lineup Stats](https://docs.google.com/spreadsheets/d/109RhqZoesws9rdQiX4wP1U4RWSdd_4pGlFx_hef0e7s/edit)
+**Sheet:** [Racketball](https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48/edit)
 
 ## How lineups are picked
 
@@ -51,14 +51,12 @@ Each day in the results shows the score. The stats table has Singles, Doubles, T
 The sheet is the database, and it has five tabs. The app does every calculation itself: day, month, and year totals, win percents, scores, and the dinner rotation all come from these rows.
 
 - `Players`: the roster, one name per row.
-- `Matches`: the log of every match, keyed by date. The Time column is Eastern Time (24-hour).
-- `Scoring`: points for one player. The columns are Game, Each winner, and Each loser. The rows are `triples`, `singles`, and `doubles`. The winners and losers on a court sum to zero. The app reads this tab.
-- `Restaurants`: the dinner list. The columns are Name, Cuisine, Preferences, and Address. The row order is the rotation, and places that share a cuisine take turns on one step. A preference of `Without Doug, Nate` keeps a place out unless every player it names is missing. Any other text there is a note. Address is what Google Maps opens with the name. Edit, reorder, add, or delete rows here, and the app follows on its next sync. An empty tab is filled with the built-in list.
-- `State`: all results by day, the live lineup, and the undo and redo history (managed by the app). This is how several phones share the same session.
+- `Matches`: the log of every match, and the record the app scores from. The columns are Date, Time (Eastern, 24-hour), Side 1, Side 2, Side 3, Winner, and Sat out. Players on a side are joined with `+`, and Winner is `Side 1`, `Side 2`, or `Side 3`. A row edited by hand shows in the app on its next sync.
+- `Scoring`: Game and Winner, the points each player on the winning side gets. The rows are `Triples`, `Singles`, and `Doubles`. The losing players split the same total, so every match sums to zero: a triple at 4 costs each loser 2.
+- `Restaurants`: the dinner list. The columns are Name, Cuisine, Preferences, and Address. The row order is the rotation, and places that share a cuisine take turns on one step. A preference of `-Doug, -Nate` keeps a place out unless Doug and Nate are both missing. Address is what Google Maps opens with the name. Edit, reorder, add, or delete rows here, and the app follows on its next sync. An empty tab is filled with the built-in list.
+- `State`: the live lineup and the undo and redo history (managed by the app). This is how several phones share the same session.
 
-After changing [`apps-script/Code.gs`](apps-script/Code.gs), paste it into the sheet's Apps Script editor and deploy a new version of the existing web app, so the URL stays the same. Run `simplifySheet` once from that editor to rename `Score` to `Scoring`, create `Restaurants`, and delete every other tab (`Days`, `Monthly`, `Yearly`). Until the script is redeployed the app keeps working: it reads `Score`, still sends the day rows that script expects, and keeps restaurant edits on the phone that made them.
-
-Google doesn't allow anonymous writes to a sheet through its API, even when the sheet is world-editable. The app talks to an Apps Script web app bound to the sheet ([`apps-script/Code.gs`](apps-script/Code.gs)). Its URL is fixed in [`js/config.js`](js/config.js).
+Google doesn't allow anonymous writes to a sheet through its API, even when the sheet is world-editable. The app talks to an Apps Script web app bound to the sheet ([`apps-script/Code.gs`](apps-script/Code.gs)). To set it up, paste that file into the sheet's Extensions > Apps Script editor and choose Deploy > New deployment > Web app, with Execute as: Me and Who has access: Anyone. Put the `/exec` URL in [`js/config.js`](js/config.js). After a later change to the script, deploy a new version of the same deployment so the URL stays the same. With no URL set, the app keeps results on the device only.
 
 The device caches the last state, so the app works offline. Changes made offline are sent to the sheet when the connection returns.
 

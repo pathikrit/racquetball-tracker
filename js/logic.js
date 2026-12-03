@@ -1,6 +1,6 @@
 // Pure lineup logic. No DOM, no storage; `rng` is injectable for tests.
 
-export const DEFAULT_ROSTER = ['Rick', 'Leo', 'Linh', 'Nate', 'Doug'];
+export const DEFAULT_ROSTER = ['Doug', 'Leo', 'Linh', 'Nate', 'Rick'];
 export const MAX_ON_COURT = 4;
 
 /** 24 Hour Fitness, 260 Route 4, Paramus. Restaurant distance is measured from here. */
@@ -59,8 +59,8 @@ const nameKey = (name) => tidy(name, 80).toLocaleLowerCase();
 
 /**
  * The list used until the sheet's Restaurants tab has rows. The row order is the dinner
- * rotation, and places that share a cuisine take turns on one step. Preferences holds
- * `Without <names>`: the place is only an option when every one of those players is out.
+ * rotation, and places that share a cuisine take turns on one step. A preference of
+ * `-Doug, -Nate` makes the place an option only when Doug and Nate are both out.
  * Cast Iron Pot is the Fairview shop, open until midnight Sunday through Thursday.
  * Old Bukhara's site posts 11am–2am without a day-by-day table. ReBar's bar is open
  * until 1am. Its kitchen closes at 10pm Wednesday and 10:30pm Thursday.
@@ -71,13 +71,13 @@ export const DEFAULT_RESTAURANTS = [
   {
     name: 'Old Bukhara',
     cuisine: 'Uzbek',
-    preferences: 'Without Doug, Nate',
+    preferences: '-Doug, -Nate',
     address: '606 Kinderkamack Rd, River Edge, NJ 07661',
   },
   { name: 'Obaltan', cuisine: 'Korean BBQ', address: '799 Abbott Blvd, Fort Lee, NJ 07024' },
   { name: 'The Kalbi', cuisine: 'Korean BBQ', address: '150 Sylvan Ave, Englewood Cliffs, NJ 07632' },
   { name: 'Cast Iron Pot', cuisine: 'Korean BBQ', address: '356 Bergen Blvd, Fairview, NJ 07650' },
-  { name: 'ReBar', cuisine: 'American', preferences: 'Without Nate', address: '132 Essex St, Lodi, NJ 07644' },
+  { name: 'ReBar', cuisine: 'Sports Bar', preferences: '-Nate', address: '132 Essex St, Lodi, NJ 07644' },
 ];
 
 /** Rows of the Restaurants tab: a name, and a cuisine, preferences, and address when given.
@@ -102,20 +102,10 @@ export function cleanRestaurants(list) {
   return out;
 }
 
-const OLD_FIELDS = ['slot', 'weight', 'removed', 'url', 'lat', 'lng'];
-
-/**
- * The list to show. Nothing saved yet gives the defaults. A list saved before the
- * Restaurants tab existed becomes the defaults, minus any place that was removed,
- * followed by the places that were added by hand.
- */
+/** The list to show: the tab's rows, or the defaults until it has any. */
 export function savedRestaurants(list) {
-  const rows = Array.isArray(list) ? list.filter(Boolean) : [];
-  if (!rows.length) return cleanRestaurants(DEFAULT_RESTAURANTS);
-  if (!rows.some((r) => typeof r === 'object' && OLD_FIELDS.some((f) => f in r))) return cleanRestaurants(rows);
-  const removed = new Set(rows.filter((r) => r.removed).map((r) => nameKey(r.name)));
-  const kept = rows.filter((r) => !r.removed).map((r) => ({ name: r.name, cuisine: r.cuisine, address: r.address }));
-  return cleanRestaurants([...DEFAULT_RESTAURANTS.filter((r) => !removed.has(nameKey(r.name))), ...kept]);
+  const rows = cleanRestaurants(list);
+  return rows.length ? rows : cleanRestaurants(DEFAULT_RESTAURANTS);
 }
 
 export function withoutRestaurant(list, name) {
@@ -134,13 +124,11 @@ export function updateRestaurantAddress(list, name, place) {
   return cleanRestaurants(list).map((r) => (nameKey(r.name) === nameKey(name) ? { ...r, address } : r));
 }
 
-/** The players a `Without Doug, Nate` preference names. Any other text names nobody. */
+/** The players a preference such as `-Doug, -Nate` wants out. Anything without a leading minus names nobody. */
 export function mustBeOut(preferences) {
-  const rule = /^\s*without\s+(.+)$/i.exec(String(preferences || ''));
-  if (!rule) return [];
-  return rule[1]
-    .split(/,|&|\band\b/i)
-    .map((n) => n.trim().replace(/[.;]+$/, ''))
+  return String(preferences || '')
+    .split(/[,;]/)
+    .map((part) => /^\s*[-−–]\s*(.+?)\s*$/.exec(part)?.[1])
     .filter(Boolean);
 }
 
@@ -343,15 +331,21 @@ const scoreNum = (value) => {
   return Number(text);
 };
 
-/** The three game rows from a Score-tab object. Incomplete tables are rejected. */
+/** Losing players for each winning player: two in a triple, one in singles and doubles. */
+const LOSERS_PER_WINNER = { triples: 2, singles: 1, doubles: 1 };
+
+/**
+ * The point table from the Scoring tab's winner points ({ triples: 4, singles: 3, doubles: 2 }).
+ * The losing players split the winners' total, so a match sums to zero. An incomplete table is rejected.
+ */
 export function cleanScore(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const out = {};
   for (const game of GAMES) {
-    const win = scoreNum(raw[game]?.win);
-    const loss = scoreNum(raw[game]?.loss);
-    if (!Number.isFinite(win) || !Number.isFinite(loss)) return null;
-    out[game] = { win, loss };
+    const given = raw[game];
+    const win = scoreNum(given && typeof given === 'object' ? given.win : given);
+    if (!Number.isFinite(win)) return null;
+    out[game] = { win, loss: win ? -win / LOSERS_PER_WINNER[game] : 0 };
   }
   return out;
 }
@@ -390,13 +384,13 @@ const parseCsv = (text) => {
   return rows;
 };
 
-/** Parse the Score tab's CSV export into { triples, singles, doubles }. */
+/** Parse the Scoring tab's CSV export (Game, Winner) into the point table. */
 export function scoreFromCsv(text) {
   const raw = {};
   for (const record of parseCsv(text)) {
     const game = GAME_NAME[String(record[0] || '').trim().toLowerCase()];
     if (!game) continue;
-    raw[game] = { win: record[1], loss: record[2] };
+    raw[game] = record[1];
   }
   return cleanScore(raw);
 }
@@ -408,7 +402,7 @@ const scoreRow = (sides, score) => {
   return score[game] || null;
 };
 
-/** Points one player gains or loses for a match. Sitters are not on a side. `score` is the Score tab. */
+/** Points one player gains or loses for a match. Sitters are not on a side. `score` is the point table. */
 export const pointsFor = (m, won, score) => {
   const row = scoreRow(m.sides, score);
   if (!row) return 0;
@@ -671,23 +665,61 @@ export function formatTimeET(ms, kind = 'label') {
   return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** Rows for the Matches tab. A day's rows are keyed by its date (the Session column). */
+/** Rows for the Matches tab: Date, Time, Side 1, Side 2, Side 3, Winner, Sat out. */
 export function matchRows(date, history) {
-  return history.map((m, i) => {
+  return history.map((m) => {
     const sides = m.sides.map((t) => t.join('+'));
     return [
       date,
-      date,
-      i + 1,
-      modeOf(m.sides),
+      formatTimeET(m.t, 'hhmm'),
       sides[0] || '',
       sides[1] || '',
       sides[2] || '',
-      sides[m.win],
+      `Side ${m.win + 1}`,
       (m.out || []).join('+'),
-      formatTimeET(m.t, 'hhmm'),
     ];
   });
+}
+
+/** The instant of a `YYYY-MM-DD` date and `HH:MM` time on an Eastern Time clock. 0 when either is not valid. */
+export function easternMs(date, time) {
+  const clock = /^(\d{1,2}):(\d{2})/.exec(String(time || '').trim());
+  if (!clock || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 0;
+  const hhmm = `${clock[1].padStart(2, '0')}:${clock[2]}`;
+  const utc = Date.parse(`${date}T${hhmm}:00Z`);
+  if (!Number.isFinite(utc)) return 0;
+  // Eastern Time is five hours behind UTC, or four in summer.
+  for (const hours of [5, 4]) {
+    const t = utc + hours * 3600000;
+    if (localDate(new Date(t)) === date && formatTimeET(t, 'hhmm') === hhmm) return t;
+  }
+  return utc + 5 * 3600000;
+}
+
+const sideNames = (cell) =>
+  String(cell || '')
+    .split('+')
+    .map((n) => n.trim())
+    .filter(Boolean);
+
+/**
+ * The results by day, { 'YYYY-MM-DD': [{ sides, win, out, t }] }, from the Matches tab's rows,
+ * in row order. A row without a date, two sides, or a winner on one of its sides is skipped.
+ */
+export function logFromRows(rows) {
+  const log = {};
+  for (const row of rows || []) {
+    const date = String(row?.[0] || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const sides = [row[2], row[3], row[4]].map(sideNames).filter((side) => side.length);
+    const winner = String(row[5] || '').trim();
+    const numbered = /^(?:side\s*)?(\d)$/i.exec(winner);
+    // `Side 2` is the usual form. The winning side's names, `Rick+Nate`, are read as well.
+    const win = numbered ? +numbered[1] - 1 : sides.findIndex((side) => side.join('+') === sideNames(winner).join('+'));
+    if (sides.length < 2 || !(win >= 0 && win < sides.length)) continue;
+    (log[date] ||= []).push({ sides, out: sideNames(row[6]), win, t: easternMs(date, row[1]) });
+  }
+  return log;
 }
 
 /** One day's totals per player: { date, player, played, wins, losses, out, score }. */

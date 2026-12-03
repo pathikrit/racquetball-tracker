@@ -1,7 +1,8 @@
 import * as L from './logic.js';
 import { DEFAULT_API_URL, SHEET_ID } from './config.js';
 
-const STATE_KEY = 'rb.state.v1';
+// v2: the results come from the sheet's Matches tab. A cache saved for the previous sheet is not read.
+const STATE_KEY = 'rb.state.v2';
 const UNDO_LIMIT = 100;
 
 const blankLive = () => ({ present: [], match: null, day: null });
@@ -25,7 +26,7 @@ const API_URL = sheetUrl();
 let sync = { status: API_URL ? 'idle' : 'local', error: '' };
 
 /**
- * state.log    { 'YYYY-MM-DD': [{ sides, out, win, t }] } — every result, by day
+ * state.log    { 'YYYY-MM-DD': [{ sides, out, win, t }] } — every result, by day, as the Matches tab has it
  * state.live   { present, match, day } — who is here, the lineup, and the Eastern Time date it was dealt for
  * state.undo   [{ date, history, match }] — result changes only
  * state.redo   same shape — results put back after an undo, cleared by a new result
@@ -33,9 +34,8 @@ let sync = { status: API_URL ? 'idle' : 'local', error: '' };
 function blank() {
   return {
     roster: [...L.DEFAULT_ROSTER],
-    // The Restaurants tab, as last read. `restaurantTab` is set once the script serves that tab.
+    // The Restaurants tab, as last read.
     restaurants: [],
-    restaurantTab: false,
     live: blankLive(),
     log: {},
     undo: [],
@@ -47,27 +47,10 @@ function blank() {
   };
 }
 
-/** v1 kept one live session that was stamped by hand; its unstamped matches become that day's log. */
-function fromV1(session) {
-  const log = {};
-  if (session?.history?.length) log[session.date] = session.history;
-  return { live: { present: session?.present || [], match: session?.match || null, day: null }, log };
-}
-
 function loadLocal() {
   try {
     const s = JSON.parse(localStorage.getItem(STATE_KEY));
     if (s?.log) return { ...blank(), ...s };
-    if (s?.session) {
-      const v2 = {
-        ...blank(),
-        roster: s.roster || L.DEFAULT_ROSTER,
-        pending: s.pending || [],
-      };
-      Object.assign(v2, fromV1(s.session), { dirty: true, updatedAt: Date.now() });
-      for (const [date, h] of Object.entries(v2.log)) v2.pending = stampOps(v2.pending, date, h, true);
-      return v2;
-    }
   } catch {}
   return blank();
 }
@@ -114,18 +97,10 @@ export const dayHistory = (date = getViewDate()) => state.log[date] || [];
 // ---- per-day sync ---------------------------------------------------------
 
 /** Replace any queued write for this day with one that mirrors its current results. */
-function stampOps(pending, date, history, oldScript = !state.restaurantTab) {
-  const rest = pending.filter(
-    (p) => !(p.session === date && (p.action === 'stamp' || p.action === 'unstamp') && p !== inflight),
-  );
-  if (!history.length) return [...rest, { action: 'unstamp', session: date }];
-  const op = { action: 'stamp', session: date, matches: L.matchRows(date, history) };
-  // A script deployed before the Days tab was dropped still expects that tab's rows.
-  if (oldScript) {
-    const at = new Date().toISOString();
-    op.days = L.dayTotals(date, history).map((r) => [date, date, r.player, r.played, r.wins, r.losses, r.out, at]);
-  }
-  return [...rest, op];
+function stampOps(pending, date, history) {
+  const rest = pending.filter((p) => !(p.date === date && (p.action === 'stamp' || p.action === 'unstamp') && p !== inflight));
+  if (!history.length) return [...rest, { action: 'unstamp', date }];
+  return [...rest, { action: 'stamp', date, matches: L.matchRows(date, history) }];
 }
 
 function withDay(log, date, history) {
@@ -291,16 +266,15 @@ export function gameDates() {
 /** The restaurant list to show: the tab's rows, or the defaults until there are any. */
 export const restaurants = () => L.savedRestaurants(state.restaurants);
 
-/** Save the list on this device and, once the script has a Restaurants tab, on the sheet. */
+/** Save the list on this device and on the sheet's Restaurants tab. */
 export function setRestaurants(list) {
   const clean = L.cleanRestaurants(list);
   if (JSON.stringify(clean) === JSON.stringify(restaurants())) return;
   commit({ restaurants: clean, pending: restaurantOps(state.pending, clean) }, { remoteState: false });
 }
 
-/** Replace any queued restaurant write with one for `list`. A script without the tab gets none. */
+/** Replace any queued restaurant write with one for `list`. */
 function restaurantOps(pending, list) {
-  if (!state.restaurantTab) return pending;
   return [...pending.filter((p) => p.action !== 'restaurants' || p === inflight), { action: 'restaurants', restaurants: list }];
 }
 
@@ -332,106 +306,53 @@ async function call(body) {
   return json;
 }
 
-/** The days the Matches tab has. A script deployed before `matchDates` lists them as day rows. */
-function sheetDates(remote) {
-  if (Array.isArray(remote?.matchDates)) return new Set(remote.matchDates.map(String));
-  const dates = new Set();
-  for (const row of remote?.days || []) if (row?.date) dates.add(String(row.date));
-  return dates;
-}
+const SCORE_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Scoring`;
 
-/** Days in `extra` that `primary` lacks stay when `dates` has them (or `dates` is unknown).
-    A phone that has not pulled cannot drop a result by saving a lineup. A deleted day
-    is unstamped first, so it is not in `dates` and is not kept. */
-function unionLog(primary, extra, dates) {
-  const log = {};
-  let added = false;
-  for (const [date, history] of Object.entries(primary || {})) {
-    if (history?.length) log[date] = history;
-  }
-  for (const [date, history] of Object.entries(extra || {})) {
-    if (log[date] || !history?.length) continue;
-    if (dates && !dates.has(date)) continue;
-    log[date] = history;
-    added = true;
-  }
-  return added ? log : primary || {};
-}
-
-async function pullRemote() {
-  try {
-    return await call();
-  } catch {
-    return null;
-  }
-}
-
-/** Fold in results the sheet still has that this phone has not seen. */
-async function foldSheetResults() {
-  if (!API_URL) return;
-  const remote = await pullRemote();
-  const extra = remote?.state?.data?.log;
-  if (!extra) return;
-  const merged = unionLog(state.log, extra, sheetDates(remote));
-  if (merged === state.log) return;
-  state = { ...state, log: merged };
-  persist();
-  emit();
-}
-
-const tabCsvUrl = (tab) => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${tab}`;
-// The tab was called Score before it was renamed. A sheet that has not been renamed yet still answers.
-const SCORE_TABS = ['Scoring', 'Score'];
-
-/** The Scoring tab is the point table. A failed read leaves the last table in place. */
+/** The Scoring tab is the point table. Reading it directly picks up a cell edit at once.
+    A failed read leaves the last table in place. */
 async function refreshScore() {
-  for (const tab of SCORE_TABS) {
-    try {
-      const res = await fetch(`${tabCsvUrl(tab)}&t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) continue;
-      // Asking for a tab that does not exist returns another tab, which does not parse as a point table.
-      const score = L.scoreFromCsv(await res.text());
-      if (!score) continue;
-      if (JSON.stringify(score) === JSON.stringify(state.score)) return;
-      state = { ...state, score };
-      persist();
-      emit();
-      return;
-    } catch {}
-  }
+  try {
+    const res = await fetch(`${SCORE_URL}&t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const score = L.scoreFromCsv(await res.text());
+    if (!score || JSON.stringify(score) === JSON.stringify(state.score)) return;
+    state = { ...state, score };
+    persist();
+    emit();
+  } catch {}
 }
 
+/** Take what the sheet has. A day or a list this phone has not finished writing keeps its own copy. */
 function adoptRemote(remote) {
   const next = {};
-  if (remote.roster?.length && !state.pending.some((p) => p.action === 'roster')) next.roster = remote.roster;
+  const queued = (action) => state.pending.some((p) => p.action === action);
+  if (remote.roster?.length && !queued('roster')) next.roster = remote.roster;
   const score = L.cleanScore(remote.score);
   if (score) next.score = score;
-  if (Array.isArray(remote.restaurants)) {
-    next.restaurantTab = true;
-    const queued = state.pending.some((p) => p.action === 'restaurants');
-    if (remote.restaurants.length) {
-      if (!queued) next.restaurants = L.cleanRestaurants(remote.restaurants);
-    } else if (!queued) {
-      // An empty tab is filled from this phone: its saved list, or the defaults.
-      const mine = L.savedRestaurants(state.restaurants.length ? state.restaurants : remote.state?.data?.restaurants);
-      next.restaurants = mine;
-      next.pending = [...state.pending, { action: 'restaurants', restaurants: mine }];
+  if (Array.isArray(remote.restaurants) && !queued('restaurants')) {
+    if (remote.restaurants.length) next.restaurants = L.cleanRestaurants(remote.restaurants);
+    else {
+      // An empty tab is filled with the list this phone shows.
+      next.restaurants = restaurants();
+      next.pending = [...state.pending, { action: 'restaurants', restaurants: next.restaurants }];
     }
-  } else if (!state.restaurants.length && Array.isArray(remote.state?.data?.restaurants)) {
-    // A script from before the Restaurants tab keeps the list in the saved state.
-    next.restaurants = L.savedRestaurants(remote.state.data.restaurants);
+  }
+  if (Array.isArray(remote.matches)) {
+    // The Matches tab is the record of results.
+    const log = L.logFromRows(remote.matches);
+    for (const p of state.pending) {
+      if (p.action !== 'stamp' && p.action !== 'unstamp') continue;
+      if (state.log[p.date]?.length) log[p.date] = state.log[p.date];
+      else delete log[p.date];
+    }
+    if (JSON.stringify(log) !== JSON.stringify(state.log)) next.log = log;
   }
   const rs = remote.state;
   const data = rs?.data;
   if (data && rs.updatedAt > state.updatedAt && !state.dirty) {
-    if (data.log) {
-      next.log = data.log;
-      next.live = data.live || blankLive();
-      next.undo = data.undo || [];
-      next.redo = data.redo || [];
-    } else if (data.session) {
-      Object.assign(next, fromV1(data.session), { undo: [], redo: [] });
-    }
+    next.live = data.live || blankLive();
+    next.undo = data.undo || [];
+    next.redo = data.redo || [];
     next.updatedAt = rs.updatedAt;
   }
   state = { ...state, ...next };
@@ -473,7 +394,6 @@ export function flush() {
 async function drain() {
   try {
     setSync({ status: 'syncing' });
-    let restored = 0;
     while (state.pending.length || state.dirty) {
       if (state.pending.length) {
         inflight = state.pending[0];
@@ -483,28 +403,14 @@ async function drain() {
         persist();
         continue;
       }
-      await foldSheetResults();
-      const sentLog = state.log;
-      const body = {
-        log: sentLog,
-        live: state.live,
-        undo: state.undo,
-        redo: state.redo,
-          };
+      const body = { live: state.live, undo: state.undo, redo: state.redo };
       state = { ...state, dirty: false };
       persist();
       const res = await call({ action: 'saveState', updatedAt: state.updatedAt, state: body });
+      // Another phone saved a newer lineup. Take it, then read the results it may have added.
       if (res.stale && res.state) {
         adoptRemote(res);
-        // The other phone won the lineup, but a result we already stamped has to stay.
-        if (!state.dirty) {
-          const remote = await pullRemote();
-          const merged = unionLog(state.log, sentLog, remote ? sheetDates(remote) : null);
-          if (merged !== state.log) {
-            if (++restored > 3) throw new Error('Results are still catching up');
-            commit({ log: merged });
-          }
-        }
+        adoptRemote(await call());
       }
     }
     setSync({ status: 'idle', error: '' });

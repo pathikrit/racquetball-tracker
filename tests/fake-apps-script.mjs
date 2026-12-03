@@ -41,6 +41,8 @@ class Sheet {
       setValue: (v) => set(row, col, v),
       getValues: () =>
         Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(row + i, col + j))),
+      getDisplayValues: () =>
+        Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cell(row + i, col + j)))),
       setValues: (vals) => vals.forEach((line, i) => line.forEach((v, j) => set(row + i, col + j, v))),
       clearContent: () => {
         for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) set(row + i, col + j, '');
@@ -64,8 +66,7 @@ export function loadAppsScript() {
       sheets.set(n, s);
       return s;
     },
-    getSheets: () => [...sheets.values()],
-    deleteSheet: (s) => sheets.delete(s.name),
+
   };
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
@@ -87,7 +88,6 @@ export function loadAppsScript() {
   return {
     sheets,
     get: () => JSON.parse(ctx.doGet().text),
-    simplify: () => ctx.simplifySheet(),
     post: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text),
   };
 }
