@@ -445,47 +445,29 @@ test('a win stores the real instant and times are shown in Eastern Time', () => 
 
   s = L.recordWin(s, 0, rng, winter);
   s = L.recordWin(s, 0, rng, summer);
-  const { matches } = L.dayRows(s.date, s.history);
+  const matches = L.matchRows(s.date, s.history);
   assert.equal(matches[0][9], L.formatTimeET(t, 'hhmm'));
   assert.equal(matches[1][9], '13:30');
   assert.equal(matches[2][9], '12:05');
 });
 
-test('dayRows and aggregate produce the per-day rows and period totals', () => {
+test('a day is written as match rows and totaled per player', () => {
   const rng = seeded(11);
   let s = checkIn(FIVE, rng);
   for (let i = 0; i < 6; i++) s = L.recordWin(s, 0, rng);
-  const { days, matches } = L.dayRows(s.date, s.history, 'now');
-  assert.equal(days.length, 5);
+  const matches = L.matchRows(s.date, s.history);
   assert.equal(matches.length, 6);
   assert.ok(
-    days.every((r) => r[0] === s.date && r[1] === s.date),
+    matches.every((r) => r[0] === s.date && r[1] === s.date),
     'rows are keyed by date',
   );
-  assert.equal(
-    days.reduce((n, r) => n + r[3], 0),
-    24,
-  );
   assert.equal(matches[0][3], '2v2');
-  const objs = days.map((r) => ({
-    date: r[0],
-    player: r[2],
-    played: r[3],
-    wins: r[4],
-    losses: r[5],
-    out: r[6],
-  }));
-  const agg = L.aggregate([...objs, ...objs.map((o) => ({ ...o, date: '1999-01-01' }))], s.date.slice(0, 7));
-  assert.equal(agg.length, 5);
-  assert.equal(
-    agg.reduce((n, r) => n + r.wins, 0),
-    12,
-  );
-  assert.equal(
-    agg.reduce((n, r) => n + r.score, 0),
-    0,
-    'doubles points cancel when score falls back to wins minus losses',
-  );
+  const totals = L.dayTotals(s.date, s.history, TABLE);
+  assert.equal(totals.length, 5);
+  assert.equal(totals.reduce((n, r) => n + r.played, 0), 24);
+  assert.equal(totals.reduce((n, r) => n + r.wins, 0), 12);
+  assert.equal(totals.reduce((n, r) => n + r.out, 0), 6);
+  assert.equal(totals.reduce((n, r) => n + r.score, 0), 0, 'doubles points cancel');
 });
 
 test('points come from the score table, including a Score-tab export', () => {
@@ -631,21 +613,12 @@ test('match totals count wins over games for each mode', () => {
   const rows = L.matchTotals(days, TABLE);
   const rick = rows.find((r) => r.player === 'Rick');
   const nate = rows.find((r) => r.player === 'Nate');
-  assert.equal(L.formatRecord(rick.singles.wins, rick.singles.played), '1/1 (100%)');
-  assert.equal(L.formatRecord(rick.doubles.wins, rick.doubles.played), '0/1 (0%)');
-  assert.equal(L.formatRecord(rick.triples.wins, rick.triples.played), '–');
+  assert.deepEqual(rick.singles, { wins: 1, played: 1 });
+  assert.deepEqual(rick.doubles, { wins: 0, played: 1 });
+  assert.deepEqual(rick.triples, { wins: 0, played: 0 });
   assert.equal(rick.score, TABLE.singles.win + TABLE.doubles.loss);
-  assert.equal(L.formatRecord(nate.wins, nate.played), '2/3 (67%)');
-  assert.equal(L.formatRecord(0, 0), '–');
-
-  const legacy = L.matchTotals(
-    [{ history: null, rows: [{ player: 'Rick', played: 4, wins: 1, losses: 3, score: 2 }] }],
-    TABLE,
-  );
-  assert.equal(legacy[0].played, 4);
-  assert.equal(legacy[0].wins, 1);
-  assert.equal(legacy[0].score, 2);
-  assert.equal(legacy[0].singles.played, 0);
+  assert.equal(nate.wins, 2);
+  assert.equal(nate.played, 3);
 });
 
 test('arrows stop at the first result and at today', () => {

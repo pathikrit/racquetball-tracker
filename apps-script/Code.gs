@@ -5,16 +5,15 @@
  * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  * Paste the /exec URL into the app's settings.
  *
- * GET  -> { ok, state: {updatedAt, data}, roster: [...], days: [...], score: { triples, singles, doubles } }
+ * GET  -> { ok, state: {updatedAt, data}, roster: [...], matchDates: [...], score: { triples, singles, doubles } }
  * POST (text/plain JSON body) with action:
  *   saveState { updatedAt, state }   results by day, live lineup + undo stack (State tab, chunked)
- *   stamp     { session, days, matches }  write one day's rows (replaces rows of the same session/date)
- *   unstamp   { session }            remove one day's rows
+ *   stamp     { session, matches }   write one day's matches (replaces rows of the same session/date)
+ *   unstamp   { session }            remove one day's matches
  *   roster    { roster }             replace the Players tab
  */
 
 const TABS = {
-  Days: ['Date', 'Session', 'Player', 'Played', 'Wins', 'Losses', 'SatOut', 'StampedAt'],
   Matches: ['Date', 'Session', 'Match', 'Mode', 'Side1', 'Side2', 'Side3', 'Winner', 'SatOut', 'Time'],
   Players: ['Name'],
   Score: ['Game', 'Each winner', 'Each loser'],
@@ -121,7 +120,6 @@ function doPost(e) {
       }
       case 'stamp':
         unstamp_(req.session);
-        append_('Days', req.days);
         append_('Matches', req.matches);
         return out_({ ok: true });
       case 'unstamp':
@@ -186,20 +184,11 @@ function readScore_() {
 }
 
 function readAll_() {
-  const tz = Session.getScriptTimeZone();
-  const days = rows_('Days').map((r) => ({
-    date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]),
-    session: String(r[1]),
-    player: String(r[2]),
-    played: +r[3] || 0,
-    wins: +r[4] || 0,
-    losses: +r[5] || 0,
-    out: +r[6] || 0,
-  }));
   const roster = rows_('Players')
     .map((r) => String(r[0]).trim())
     .filter(String);
-  return { ok: true, state: readState_(), roster: roster, days: days, score: readScore_() };
+  // The app totals days, months, and years itself. It only needs to know which days the log has.
+  return { ok: true, state: readState_(), roster: roster, matchDates: Object.keys(sheetMatchDates_()), score: readScore_() };
 }
 
 function rows_(name) {
@@ -258,20 +247,18 @@ function append_(name, rows) {
 
 function unstamp_(session) {
   if (!session) return;
-  ['Days', 'Matches'].forEach((name) => {
-    const sh = tab_(name);
-    const n = sh.getLastRow() - 1;
-    if (n < 1) return;
-    const ids = sh.getRange(2, 2, n, 1).getValues();
-    for (let i = n - 1; i >= 0;) {
-      if (String(ids[i][0]) !== String(session)) {
-        i--;
-        continue;
-      }
-      let j = i;
-      while (j - 1 >= 0 && String(ids[j - 1][0]) === String(session)) j--;
-      sh.deleteRows(j + 2, i - j + 1);
-      i = j - 1;
+  const sh = tab_('Matches');
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return;
+  const ids = sh.getRange(2, 2, n, 1).getValues();
+  for (let i = n - 1; i >= 0;) {
+    if (String(ids[i][0]) !== String(session)) {
+      i--;
+      continue;
     }
-  });
+    let j = i;
+    while (j - 1 >= 0 && String(ids[j - 1][0]) === String(session)) j--;
+    sh.deleteRows(j + 2, i - j + 1);
+    i = j - 1;
+  }
 }

@@ -431,7 +431,7 @@ function dayGroup(day) {
   const { date, history } = day;
   const viewing = date === S.getViewDate();
   const open = dayOpen.has(date) ? dayOpen.get(date) : date === L.localDate();
-  const totals = L.aggregate(day.rows).sort((a, b) => b.score - a.score || byName(a.player, b.player));
+  const totals = [...day.rows].sort((a, b) => b.score - a.score || byName(a.player, b.player));
   const stars = L.starsOf(totals);
   const low = Math.min(...totals.map((r) => r.score));
   const high = Math.max(...totals.map((r) => r.score));
@@ -447,17 +447,15 @@ function dayGroup(day) {
       ? ''
       : `<button class="btn sm" data-act="flip" data-date="${date}" data-i="${i}" title="Change winner">${icon('swap')}</button>
             <button class="btn sm" data-act="delMatch" data-date="${date}" data-i="${i}" title="Delete result">${icon('x')}</button>`;
-  const body = history
-    ? `<ol class="results">${history
-        .map(
-          (m, i) => `<li>
+  const body = `<ol class="results">${history
+    .map(
+      (m, i) => `<li>
             <b>${i + 1}</b><span class="res">${resultLine(m)}</span>
             ${edits(i)}
           </li>`,
-        )
-        .reverse()
-        .join('')}</ol>`
-    : `<p class="legacy">No match details for this day.</p>`;
+    )
+    .reverse()
+    .join('')}</ol>`;
   return `<details class="day ${viewing ? 'viewing' : ''}" name="days" data-date="${date}" ${open ? 'open' : ''}>
     <summary>
       <span class="day-title">${esc(dayName(date))}</span>

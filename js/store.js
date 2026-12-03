@@ -29,7 +29,6 @@ let sync = { status: API_URL ? 'idle' : 'local', error: '' };
  * state.live   { present, match, day } — who is here, the lineup, and the Eastern Time date it was dealt for
  * state.undo   [{ date, history, match }] — result changes only
  * state.redo   same shape — results put back after an undo, cleared by a new result
- * state.legacy stamped Days rows that have no match log (v1 data, other devices' unsynced days)
  */
 function blank() {
   return {
@@ -39,7 +38,6 @@ function blank() {
     log: {},
     undo: [],
     redo: [],
-    legacy: [],
     score: null,
     updatedAt: 0,
     pending: [],
@@ -63,7 +61,6 @@ function loadLocal() {
         ...blank(),
         roster: s.roster || L.DEFAULT_ROSTER,
         pending: s.pending || [],
-        legacy: s.days || [],
       };
       Object.assign(v2, fromV1(s.session), { dirty: true, updatedAt: Date.now() });
       for (const [date, h] of Object.entries(v2.log)) v2.pending = stampOps(v2.pending, date, h);
@@ -120,8 +117,7 @@ function stampOps(pending, date, history) {
     (p) => !(p.session === date && (p.action === 'stamp' || p.action === 'unstamp') && p !== inflight),
   );
   if (!history.length) return [...rest, { action: 'unstamp', session: date }];
-  const { days, matches } = L.dayRows(date, history);
-  return [...rest, { action: 'stamp', session: date, days, matches }];
+  return [...rest, { action: 'stamp', session: date, matches: L.matchRows(date, history) }];
 }
 
 function withDay(log, date, history) {
@@ -221,14 +217,9 @@ export function deleteDays(dates) {
     log = withDay(log, d, []);
     pending = stampOps(pending, d, []);
   }
-  const legacy = state.legacy.filter((r) => !drop.has(r.date));
-  for (const id of new Set(state.legacy.filter((r) => drop.has(r.date)).map((r) => r.session))) {
-    if (!drop.has(id)) pending = [...pending, { action: 'unstamp', session: id }];
-  }
   commit({
     log,
     pending,
-    legacy,
     undo: state.undo.filter((e) => !drop.has(e.date)),
     redo: state.redo.filter((e) => !drop.has(e.date)),
   });
@@ -268,53 +259,25 @@ export function rollDay(today = L.localDate(), rng = Math.random) {
 
 // ---- stats ------------------------------------------------------------------
 
-const rowToDay = (r) => ({
-  date: r[0],
-  session: r[1],
-  player: r[2],
-  played: +r[3],
-  wins: +r[4],
-  losses: +r[5],
-  out: +r[6],
-});
-
-/** Days rows without a log don't carry a match count; whoever stayed all session played or sat every match. */
-function legacyMatches(rows) {
-  const most = {};
-  for (const r of rows) most[r.session] = Math.max(most[r.session] || 0, (+r.played || 0) + (+r.out || 0));
-  return Object.values(most).reduce((a, b) => a + b, 0);
-}
-
-/** Every day with results, newest first: { date, rows (per player), history (null for legacy), matches }. */
+/** Every day with results, newest first: { date, history, rows (per player), matches }. */
 export function allDays() {
-  const days = Object.entries(state.log).map(([date, history]) => {
-    const stats = L.playerStats(history, [], state.score);
-    return {
+  return Object.entries(state.log)
+    .filter(([, history]) => history?.length)
+    .map(([date, history]) => ({
       date,
       history,
-      rows: L.dayRows(date, history).days.map((r) => ({
-        ...rowToDay(r),
-        score: stats[r[2]]?.score ?? 0,
-      })),
+      rows: L.dayTotals(date, history, state.score),
       matches: history.length,
-    };
-  });
-  const logged = new Set(Object.keys(state.log));
-  const legacy = {};
-  for (const r of state.legacy) if (!logged.has(r.date)) (legacy[r.date] ||= []).push(r);
-  for (const [date, rows] of Object.entries(legacy))
-    days.push({ date, history: null, rows, matches: legacyMatches(rows) });
-  return days.sort((a, b) => (a.date < b.date ? 1 : -1));
+    }))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
 // ---- settings -----------------------------------------------------------------
 
 export function gameDates() {
-  const days = new Set();
-  for (const [date, history] of Object.entries(state.log || {})) if (history?.length) days.add(date);
-  const logged = new Set(Object.keys(state.log || {}));
-  for (const row of state.legacy || []) if (row?.date && !logged.has(row.date)) days.add(row.date);
-  return [...days];
+  return Object.entries(state.log || {})
+    .filter(([, history]) => history?.length)
+    .map(([date]) => date);
 }
 
 export function setRestaurants(list) {
@@ -362,9 +325,11 @@ async function call(body) {
   return json;
 }
 
-function sheetDates(days) {
+/** The days the Matches tab has. A script deployed before `matchDates` lists them as day rows. */
+function sheetDates(remote) {
+  if (Array.isArray(remote?.matchDates)) return new Set(remote.matchDates.map(String));
   const dates = new Set();
-  for (const row of days || []) if (row?.date) dates.add(String(row.date));
+  for (const row of remote?.days || []) if (row?.date) dates.add(String(row.date));
   return dates;
 }
 
@@ -400,7 +365,7 @@ async function foldSheetResults() {
   const remote = await pullRemote();
   const extra = remote?.state?.data?.log;
   if (!extra) return;
-  const merged = unionLog(state.log, extra, sheetDates(remote.days));
+  const merged = unionLog(state.log, extra, sheetDates(remote));
   if (merged === state.log) return;
   state = { ...state, log: merged };
   persist();
@@ -424,16 +389,6 @@ async function refreshScore() {
 
 function adoptRemote(remote) {
   const next = {};
-  const pendingSessions = (action) =>
-    new Set(state.pending.filter((p) => p.action === action).map((p) => p.session));
-  if (Array.isArray(remote.days)) {
-    const stamps = pendingSessions('stamp');
-    const unstamps = pendingSessions('unstamp');
-    next.legacy = [
-      ...remote.days.filter((d) => !unstamps.has(d.session) && !stamps.has(d.session)),
-      ...state.legacy.filter((d) => stamps.has(d.session)),
-    ];
-  }
   if (remote.roster?.length && !state.pending.some((p) => p.action === 'roster')) next.roster = remote.roster;
   const score = L.cleanScore(remote.score);
   if (score) next.score = score;
@@ -517,7 +472,7 @@ async function drain() {
         // The other phone won the lineup, but a result we already stamped has to stay.
         if (!state.dirty) {
           const remote = await pullRemote();
-          const merged = unionLog(state.log, sentLog, remote ? sheetDates(remote.days) : null);
+          const merged = unionLog(state.log, sentLog, remote ? sheetDates(remote) : null);
           if (merged !== state.log) {
             if (++restored > 3) throw new Error('Results are still catching up');
             commit({ log: merged });

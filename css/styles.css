@@ -898,13 +898,6 @@ p.stats.empty {
 .results .w {
   font-weight: 700;
 }
-.legacy {
-  margin: 0;
-  padding: 4px 10px 8px;
-  font-size: 12px;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-}
 
 /* ---- toast ---- */
 .toast {

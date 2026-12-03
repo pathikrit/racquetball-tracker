@@ -760,14 +760,8 @@ export function formatTimeET(ms, kind = 'label') {
 }
 
 /** Rows for the Days and Matches tabs. A day's rows are keyed by its date (the Session column). */
-export function dayRows(date, history, stampedAt = new Date().toISOString()) {
-  const names = [...new Set(history.flatMap((m) => [...m.sides.flat(), ...(m.out || [])]))];
-  const st = playerStats(history, names);
-  const days = names.map((p) => {
-    const r = st[p];
-    return [date, date, p, r.played, r.wins, r.losses, r.out, stampedAt];
-  });
-  const matches = history.map((m, i) => {
+export function matchRows(date, history) {
+  return history.map((m, i) => {
     const sides = m.sides.map((t) => t.join('+'));
     return [
       date,
@@ -782,36 +776,17 @@ export function dayRows(date, history, stampedAt = new Date().toISOString()) {
       formatTimeET(m.t, 'hhmm'),
     ];
   });
-  return { days, matches };
 }
 
-/** Aggregate stamped Days rows ({date, player, played, wins, losses, out}) by a date prefix. */
-export function aggregate(rows, prefix) {
-  const by = {};
-  for (const r of rows) {
-    if (prefix && !String(r.date).startsWith(prefix)) continue;
-    const a = (by[r.player] ??= {
-      player: r.player,
-      days: 0,
-      played: 0,
-      wins: 0,
-      losses: 0,
-      out: 0,
-      score: 0,
-    });
-    a.days++;
-    a.played += +r.played || 0;
-    a.wins += +r.wins || 0;
-    a.losses += +r.losses || 0;
-    a.out += +r.out || 0;
-    a.score += r.score != null ? +r.score : (+r.wins || 0) - (+r.losses || 0);
-  }
-  return Object.values(by).sort(
-    (x, y) => winPct(y) - winPct(x) || y.wins - x.wins || x.player.localeCompare(y.player),
-  );
+/** One day's totals per player: { date, player, played, wins, losses, out, score }. */
+export function dayTotals(date, history, score) {
+  const names = [...new Set(history.flatMap((m) => [...m.sides.flat(), ...(m.out || [])]))];
+  const st = playerStats(history, names, score);
+  return names.map((player) => {
+    const r = st[player];
+    return { date, player, played: r.played, wins: r.wins, losses: r.losses, out: r.out, score: r.score };
+  });
 }
-
-export const winPct = (r) => (r.played ? r.wins / r.played : 0);
 
 /**
  * Order stats rows. Singles, Doubles, Triples, and Total use win percent.
@@ -839,21 +814,10 @@ export function compareStatRows(a, b, key, dir) {
   return diff ? sign * diff : byPlayer;
 }
 
-/** Wins over games played, with the win percent. No games is an en dash. */
-export function formatRecord(wins, played) {
-  const w = +wins || 0;
-  const p = +played || 0;
-  if (!p) return '–';
-  return `${w}/${p} (${Math.round((w / p) * 100)}%)`;
-}
-
 const blankMode = () => ({ wins: 0, played: 0 });
 const MODE_KEY = { '1v1': 'singles', '2v2': 'doubles', '3way': 'triples' };
 
-/**
- * Per player for the stats table. Match logs fill Singles, Doubles, and Triples.
- * A day with no log still counts toward Total and Score.
- */
+/** Per player for the stats table, totaled from the match logs of `days`. */
 export function matchTotals(days, score) {
   const by = {};
   const get = (player) =>
@@ -868,33 +832,22 @@ export function matchTotals(days, score) {
       triples: blankMode(),
     });
   for (const day of days || []) {
-    if (Array.isArray(day.history)) {
-      for (const m of day.history) {
-        const mode = MODE_KEY[modeOf(m.sides)];
-        m.sides.forEach((side, i) => {
-          const won = i === m.win;
-          for (const p of side) {
-            const r = get(p);
-            r.played++;
-            if (won) r.wins++;
-            else r.losses++;
-            r.score += pointsFor(m, won, score);
-            if (!mode) continue;
-            r[mode].played++;
-            if (won) r[mode].wins++;
-          }
-        });
-        for (const p of m.out || []) get(p);
-      }
-    } else {
-      for (const row of day.rows || []) {
-        if (!row?.player) continue;
-        const r = get(row.player);
-        r.played += +row.played || 0;
-        r.wins += +row.wins || 0;
-        r.losses += +row.losses || 0;
-        r.score += row.score != null ? +row.score : (+row.wins || 0) - (+row.losses || 0);
-      }
+    for (const m of day.history || []) {
+      const mode = MODE_KEY[modeOf(m.sides)];
+      m.sides.forEach((side, i) => {
+        const won = i === m.win;
+        for (const p of side) {
+          const r = get(p);
+          r.played++;
+          if (won) r.wins++;
+          else r.losses++;
+          r.score += pointsFor(m, won, score);
+          if (!mode) continue;
+          r[mode].played++;
+          if (won) r[mode].wins++;
+        }
+      });
+      for (const p of m.out || []) get(p);
     }
   }
   return Object.values(by);

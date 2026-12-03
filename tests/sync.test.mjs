@@ -67,12 +67,12 @@ test('results are written per day automatically; undo only reverts result change
   S.win(0);
   await settle();
   assert.equal(S.getSync().status, 'idle');
-  assert.equal(rows('Days').length, 5, 'one row per player for today, no Done needed');
   assert.equal(matchRows(today()).length, 3);
   assert.ok(
-    rows('Days').every((r) => r[1] === today()),
+    matchRows(today()).every((r) => r[1] === today()),
     'rows are keyed by date',
   );
+  assert.equal(backend.sheets.has('Days'), false, 'the app totals days itself, so no Days tab is written');
 
   const remote = backend.get().state.data;
   assert.equal(remote.log[today()].length, 3);
@@ -131,7 +131,7 @@ test('results can be added to and edited on any past day', async () => {
 
   while (S.canUndo()) S.undo();
   await settle();
-  assert.equal(rows('Days').length, 0, 'undoing every result clears the day from the sheet');
+  assert.equal(rows('Matches').length, 0, 'undoing every result clears the day from the sheet');
   assert.deepEqual(backend.get().state.data.undo, []);
 });
 
@@ -146,7 +146,7 @@ test('works offline and catches up when the connection returns', async () => {
   await S.flush();
   assert.equal(S.getSync().status, 'idle');
   assert.equal(matchRows(today()).length, 1);
-  assert.ok(backend.get().days.length >= 4);
+  assert.deepEqual(backend.get().matchDates, [today()]);
 });
 
 test('a newer state saved by another device wins over a stale write', async () => {
@@ -172,7 +172,6 @@ test('appending grows the grid instead of failing past the last row', () => {
   const res = backend.post({
     action: 'stamp',
     session: 'grow',
-    days: [],
     matches: [['2026-10-22', 'grow', 1, '2v2', 'A+B', 'C+D', '', 'A+B', '', '10:00']],
   });
   assert.equal(res.ok, true);
@@ -195,7 +194,6 @@ test('data saved by the previous version moves into the per-day log', async () =
     roster: ['A', 'B', 'C', 'D'],
     session: { id: 'x', date: '2026-10-05', present: ['A', 'B', 'C', 'D'], seen: [], match: null, history },
     undo: [{ s: {}, h: 0 }],
-    days: [{ date: '2026-09-01', session: 'old', player: 'A', played: 3, wins: 2, losses: 1, out: 0 }],
     updatedAt: 1,
     pending: [],
     dirty: false,
@@ -212,10 +210,7 @@ test('data saved by the previous version moves into the per-day log', async () =
   assert.deepEqual(st.undo, []);
   assert.deepEqual(
     S1.allDays().map((d) => [d.date, d.matches]),
-    [
-      ['2026-10-05', 1],
-      ['2026-09-01', 3],
-    ],
+    [['2026-10-05', 1]],
   );
   await S1.flush();
   assert.equal(matchRows('2026-10-05').length, 1, 'the unstamped v1 day is written to the sheet');
@@ -262,8 +257,7 @@ test('a lineup save sends a result this phone has not pulled', async () => {
   await settle();
   const date = '2026-08-15';
   const history = [doubles(Date.parse('2026-12-02T00:19:57.720Z'))];
-  const { days, matches } = L.dayRows(date, history, '2026-12-02T00:19:57.720Z');
-  backend.post({ action: 'stamp', session: date, days, matches });
+  backend.post({ action: 'stamp', session: date, matches: L.matchRows(date, history) });
   const remote = backend.get().state;
   backend.post({
     action: 'saveState',
@@ -335,8 +329,7 @@ test('unstamping a day lets the next save drop it', () => {
 test('a stale save still adds a result that is already on the sheet', () => {
   const date = '2026-08-16';
   const history = [{ sides: [['Rick'], ['Nate'], ['Leo']], out: [], win: 0, t: 1 }];
-  const { days, matches } = L.dayRows(date, history);
-  backend.post({ action: 'stamp', session: date, days, matches });
+  backend.post({ action: 'stamp', session: date, matches: L.matchRows(date, history) });
   const remote = backend.get().state;
   const res = backend.post({
     action: 'saveState',
@@ -384,4 +377,34 @@ test('the app scores from the Score sheet when the script omits it', async () =>
   assert.equal(score('Rick'), 10);
   assert.equal(score('Nate'), -5);
   assert.equal(score('Leo'), -5);
+});
+
+test('a script deployed before matchDates still tells the app which days the sheet has', async () => {
+  const date = '2026-08-17';
+  const history = [doubles(5)];
+  backend.post({ action: 'stamp', session: date, matches: L.matchRows(date, history) });
+  const remote = backend.get().state;
+  backend.post({
+    action: 'saveState',
+    updatedAt: remote.updatedAt - 1,
+    state: { ...remote.data, log: { ...remote.data.log, [date]: history } },
+  });
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const res = await orig(url, opts);
+    if (String(url).includes('sheet=')) return res;
+    const json = await res.json();
+    if (json.matchDates) {
+      json.days = json.matchDates.map((d) => ({ date: d, session: d, player: 'Rick' }));
+      delete json.matchDates;
+    }
+    return { ok: true, status: 200, json: async () => json };
+  };
+  try {
+    S.togglePlayer('Linh');
+    await settle();
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal(S.dayHistory(date).length, 1, 'the result this phone had not pulled is kept');
 });
