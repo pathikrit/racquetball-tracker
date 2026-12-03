@@ -669,23 +669,25 @@ test('arrows stop at the first result and at today', () => {
 });
 
 test('the score notes name the winner and the losers', () => {
-  assert.deepEqual(L.scoreReasons(TABLE), [
-    'Winning from hardest to easiest: Triples > Singles > Doubles',
-    'Triples: +4 for winner; -2 each for the two losers',
-    'Singles: +3 for winner; -3 for loser',
-    'Doubles: +2 each for the two winners; -2 each for the two losers',
-  ]);
+  assert.deepEqual(L.scoreReasons(TABLE), {
+    lead: 'Winning from hardest to easiest:',
+    order: 'Triples > Singles > Doubles',
+    games: [
+      { name: 'Triples', text: '+4 for winner; -2 each for the two losers' },
+      { name: 'Singles', text: '+3 for winner; -3 for loser' },
+      { name: 'Doubles', text: '+2 each for the two winners; -2 each for the two losers' },
+    ],
+  });
   assert.deepEqual(
     L.scoreReasons({
       triples: { win: 6, loss: -3 },
       singles: { win: 5, loss: -5 },
       doubles: { win: 4, loss: -4 },
-    }),
+    }).games.map((g) => g.text),
     [
-      'Winning from hardest to easiest: Triples > Singles > Doubles',
-      'Triples: +6 for winner; -3 each for the two losers',
-      'Singles: +5 for winner; -5 for loser',
-      'Doubles: +4 each for the two winners; -4 each for the two losers',
+      '+6 for winner; -3 each for the two losers',
+      '+5 for winner; -5 for loser',
+      '+4 each for the two winners; -4 each for the two losers',
     ],
   );
 });

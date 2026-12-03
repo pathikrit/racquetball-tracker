@@ -936,23 +936,22 @@ export const STANDARD_SCORE = {
   doubles: { win: 2, loss: -2 },
 };
 
-/** The score dialog: who has the harder win, then the points for each game. */
+/** The score dialog: who has the harder win, then the points for each game, hardest first. */
 export function scoreReasons(score) {
   const table = cleanScore(score) || STANDARD_SCORE;
   const t = table.triples;
   const s = table.singles;
   const d = table.doubles;
-  const n = (value) => {
-    const v = Math.round(+value * 10) / 10;
-    const text = Number.isInteger(v) ? String(v) : v.toFixed(1);
-    return v > 0 ? `+${text}` : text;
+  const n = formatScore;
+  return {
+    lead: 'Winning from hardest to easiest:',
+    order: 'Triples > Singles > Doubles',
+    games: [
+      { name: 'Triples', text: `${n(t.win)} for winner; ${n(t.loss)} each for the two losers` },
+      { name: 'Singles', text: `${n(s.win)} for winner; ${n(s.loss)} for loser` },
+      { name: 'Doubles', text: `${n(d.win)} each for the two winners; ${n(d.loss)} each for the two losers` },
+    ],
   };
-  return [
-    'Winning from hardest to easiest: Triples > Singles > Doubles',
-    `Triples: ${n(t.win)} for winner; ${n(t.loss)} each for the two losers`,
-    `Singles: ${n(s.win)} for winner; ${n(s.loss)} for loser`,
-    `Doubles: ${n(d.win)} each for the two winners; ${n(d.loss)} each for the two losers`,
-  ];
 }
 
 /** Signed points, with a plus on positive totals. Halves stay one decimal. */

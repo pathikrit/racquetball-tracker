@@ -1039,12 +1039,18 @@ $('#statsBody').addEventListener('keydown', (e) => {
   statsSortFrom(e);
 });
 
+/** Signed numbers in a line of text, colored like the score changes in the results. */
+const tonePoints = (text) =>
+  esc(text).replace(/[+-]\d+(?:\.\d+)?/g, (n) => `<span class="delta ${n[0] === '-' ? 'down' : 'up'}">${n}</span>`);
+
 function openScoreHelp() {
+  const note = L.scoreReasons(S.getState().score);
   put(
     $('#scoreHelp'),
-    L.scoreReasons(S.getState().score)
-      .map((line, i) => `<p${i === 0 ? ' class="score-lead"' : ''}>${esc(line)}</p>`)
-      .join(''),
+    `<p class="score-lead">${esc(note.lead)}<br /><strong>${esc(note.order)}</strong></p>
+     <ol class="score-list">${note.games
+       .map((g) => `<li><strong>${esc(g.name)}</strong>: ${tonePoints(g.text)}</li>`)
+       .join('')}</ol>`,
   );
   $('#scoreDlg').showModal();
 }

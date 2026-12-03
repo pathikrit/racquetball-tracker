@@ -76,6 +76,17 @@ button:disabled {
 .small {
   font-size: 13px;
 }
+/* A signed score: green for a gain, orange for a loss. */
+.delta {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.delta.up {
+  color: var(--green);
+}
+.delta.down {
+  color: var(--orange);
+}
 /* A dimmer, smaller aside beside a value: a win percent, a cuisine. */
 .aside {
   color: var(--muted);
@@ -839,15 +850,6 @@ p.stats.empty {
 .results .w {
   font-weight: 700;
 }
-.results .delta {
-  font-weight: 600;
-}
-.results .delta.up {
-  color: var(--green);
-}
-.results .delta.down {
-  color: var(--orange);
-}
 .legacy {
   margin: 0;
   padding: 4px 10px 8px;
@@ -908,15 +910,32 @@ dialog.ask p {
 dialog.score-help {
   width: min(420px, calc(100vw - 32px));
 }
-dialog.score-help p {
-  margin: 0 0 8px;
+dialog.score-help p.score-lead {
+  margin: 0 0 12px;
   font-weight: 500;
   text-align: left;
   font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
 }
-dialog.score-help p.score-lead {
+dialog.score-help .score-lead strong {
+  color: var(--text);
+  font-size: 16px;
   font-weight: 700;
-  margin-bottom: 14px;
+}
+.score-list {
+  margin: 0 0 16px;
+  padding: 0 0 0 20px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.score-list li {
+  padding: 6px 0 6px 2px;
+  border-top: 1px solid var(--line);
+}
+.score-list li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .hover-tip {
   position: fixed;
