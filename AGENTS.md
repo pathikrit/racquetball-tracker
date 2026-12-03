@@ -15,8 +15,7 @@ A page for a weekly racquetball group. It picks who plays next, records who won,
 | `index.html` | The whole app: styles and libraries from CDNs, the scoring rules, and the page. |
 | `apps-script/Code.gs` | The script pasted into the sheet. It is the only way the page changes the sheet. |
 | `tests/scoring.test.mjs` | Unit tests for the scoring rules. |
-| `.github/workflows/pages.yml` | Runs the tests, then publishes `_site/` to the `gh-pages` branch on a push to `main`. |
-| `.github/workflows/automerge.yml` | Squash-merges a same-repo pull request once its tests are green. |
+| `.github/workflows/pages.yml` | The `Publish` workflow. Runs the tests and builds the site on every pull request and every push to `main`, and on `main` also publishes `_site/` to the `gh-pages` branch. |
 
 ## Commands
 
