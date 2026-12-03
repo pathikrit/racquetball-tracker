@@ -5,18 +5,22 @@
  * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  * Paste the /exec URL into the app's settings.
  *
- * GET  -> { ok, state: {updatedAt, data}, roster: [...], matchDates: [...], score: { triples, singles, doubles } }
+ * GET  -> { ok, state: {updatedAt, data}, roster: [...], matchDates: [...], score: { triples, singles, doubles },
+ *          restaurants: [{ name, cuisine, preferences, address }] }
  * POST (text/plain JSON body) with action:
  *   saveState { updatedAt, state }   results by day, live lineup + undo stack (State tab, chunked)
  *   stamp     { session, matches }   write one day's matches (replaces rows of the same session/date)
  *   unstamp   { session }            remove one day's matches
  *   roster    { roster }             replace the Players tab
+ *   restaurants { restaurants }      replace the Restaurants tab
  */
 
 const TABS = {
   Matches: ['Date', 'Session', 'Match', 'Mode', 'Side1', 'Side2', 'Side3', 'Winner', 'SatOut', 'Time'],
   Players: ['Name'],
   Scoring: ['Game', 'Each winner', 'Each loser'],
+  // The row order is the dinner rotation. Preferences holds `Without <names>`.
+  Restaurants: ['Name', 'Cuisine', 'Preferences', 'Address'],
   State: [0, 'Live session JSON (A1 = updated-at ms, A2:A = JSON chunks). Managed by the app, do not edit.'],
 };
 
@@ -131,6 +135,14 @@ function doPost(e) {
         if (req.roster.length) sh.getRange(2, 1, req.roster.length, 1).setValues(req.roster.map((n) => [n]));
         return out_({ ok: true });
       }
+      case 'restaurants': {
+        const sh = tab_('Restaurants');
+        const width = TABS.Restaurants.length;
+        const list = (req.restaurants || []).filter((r) => r && String(r.name || '').trim());
+        if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, width).clearContent();
+        append_('Restaurants', list.map((r) => [r.name, r.cuisine || '', r.preferences || '', r.address || '']));
+        return out_({ ok: true });
+      }
       default:
         return out_({ ok: false, error: 'Unknown action: ' + req.action });
     }
@@ -193,7 +205,20 @@ function readAll_() {
     .map((r) => String(r[0]).trim())
     .filter(String);
   // The app totals days, months, and years itself. It only needs to know which days the log has.
-  return { ok: true, state: readState_(), roster: roster, matchDates: Object.keys(sheetMatchDates_()), score: readScore_() };
+  const restaurants = rows_('Restaurants').map((r) => ({
+    name: String(r[0]).trim(),
+    cuisine: String(r[1] || '').trim(),
+    preferences: String(r[2] || '').trim(),
+    address: String(r[3] || '').trim(),
+  }));
+  return {
+    ok: true,
+    state: readState_(),
+    roster: roster,
+    matchDates: Object.keys(sheetMatchDates_()),
+    score: readScore_(),
+    restaurants: restaurants,
+  };
 }
 
 function rows_(name) {
@@ -246,7 +271,8 @@ function append_(name, rows) {
   const missing = start + rows.length - 1 - sh.getMaxRows();
   if (missing > 0) sh.insertRowsAfter(sh.getMaxRows(), missing);
   const r = sh.getRange(start, 1, rows.length, width);
-  sh.getRange(start, 1, rows.length, 2).setNumberFormat('@');
+  // Dates and session ids stay text. Restaurant rows are plain values.
+  if (name === 'Matches') sh.getRange(start, 1, rows.length, 2).setNumberFormat('@');
   r.setValues(rows.map((row) => row.slice(0, width).concat(Array(Math.max(0, width - row.length)).fill(''))));
 }
 

@@ -54,167 +54,94 @@ export function addDays(date, n) {
   return `${utc.getUTCFullYear()}-${p(utc.getUTCMonth() + 1)}-${p(utc.getUTCDate())}`;
 }
 
-function placeFields(raw) {
-  if (!raw || typeof raw !== 'object') return {};
-  const address = String(raw.address || '').trim().replace(/\s+/g, ' ').slice(0, 180);
-  const lat = Number(raw.lat);
-  const lng = Number(raw.lng);
-  const extra = {};
-  if (address) extra.address = address;
-  if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-    extra.lat = Math.round(lat * 1e6) / 1e6;
-    extra.lng = Math.round(lng * 1e6) / 1e6;
-  }
-  const cuisine = String(raw.cuisine || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-  const url = String(raw.url || '').trim();
-  const slot = String(raw.slot || '').trim();
-  if (cuisine) extra.cuisine = cuisine;
-  if (/^https:\/\//i.test(url)) extra.url = url.slice(0, 200);
-  if (SLOT_ORDER.includes(slot)) extra.slot = slot;
-  return extra;
-}
+const tidy = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+const nameKey = (name) => tidy(name, 80).toLocaleLowerCase();
 
 /**
- * The dinner rotation. Cast Iron Pot is the Fairview shop, open until midnight
- * Sunday through Thursday. Old Bukhara's site posts 11am–2am without a day-by-day table.
- * ReBar's bar is open until 1am. Its kitchen closes at 10pm Wednesday and 10:30pm Thursday.
+ * The list used until the sheet's Restaurants tab has rows. The row order is the dinner
+ * rotation, and places that share a cuisine take turns on one step. Preferences holds
+ * `Without <names>`: the place is only an option when every one of those players is out.
+ * Cast Iron Pot is the Fairview shop, open until midnight Sunday through Thursday.
+ * Old Bukhara's site posts 11am–2am without a day-by-day table. ReBar's bar is open
+ * until 1am. Its kitchen closes at 10pm Wednesday and 10:30pm Thursday.
  */
-export const PLACE_CATALOG = [
-  { name: 'Viva Margarita', cuisine: 'Mexican', slot: 'mexican', address: '774 Main St, Hackensack, NJ 07601' },
-  {
-    name: 'Lulu',
-    cuisine: 'Mediterranean',
-    slot: 'lulu',
-    address: '63 Nathaniel Place, Englewood, NJ 07631',
-    url: 'https://englewood.lululoungejersey.com/',
-  },
+export const DEFAULT_RESTAURANTS = [
+  { name: 'Viva Margarita', cuisine: 'Mexican', address: '774 Main St, Hackensack, NJ 07601' },
+  { name: 'Lulu', cuisine: 'Mediterranean', address: '63 Nathaniel Place, Englewood, NJ 07631' },
   {
     name: 'Old Bukhara',
     cuisine: 'Uzbek',
-    slot: 'bukhara',
+    preferences: 'Without Doug, Nate',
     address: '606 Kinderkamack Rd, River Edge, NJ 07661',
-    url: 'https://www.oldbukharanj.com/',
   },
-  { name: 'Obaltan', cuisine: 'Korean BBQ', slot: 'kbbq', address: '799 Abbott Blvd, Fort Lee, NJ 07024' },
-  {
-    name: 'The Kalbi',
-    cuisine: 'Korean BBQ',
-    slot: 'kbbq',
-    address: '150 Sylvan Ave, Englewood Cliffs, NJ 07632',
-    url: 'https://www.the-kalbi.com/',
-  },
-  {
-    name: 'Cast Iron Pot',
-    cuisine: 'Korean BBQ',
-    slot: 'kbbq',
-    address: '356 Bergen Blvd, Fairview, NJ 07650',
-    url: 'https://castironpotbbq.com/',
-  },
-  {
-    name: 'ReBar',
-    cuisine: 'American',
-    slot: 'rebar',
-    address: '132 Essex St, Lodi, NJ 07644',
-    url: 'https://www.rebarkitchen.com/',
-  },
+  { name: 'Obaltan', cuisine: 'Korean BBQ', address: '799 Abbott Blvd, Fort Lee, NJ 07024' },
+  { name: 'The Kalbi', cuisine: 'Korean BBQ', address: '150 Sylvan Ave, Englewood Cliffs, NJ 07632' },
+  { name: 'Cast Iron Pot', cuisine: 'Korean BBQ', address: '356 Bergen Blvd, Fairview, NJ 07650' },
+  { name: 'ReBar', cuisine: 'American', preferences: 'Without Nate', address: '132 Essex St, Lodi, NJ 07644' },
 ];
 
-const SLOT_ORDER = ['mexican', 'lulu', 'bukhara', 'kbbq', 'rebar'];
-
-/** A slot listed here is used only on a day when every one of these players is absent. */
-const SLOT_NEEDS_ABSENT = { bukhara: ['Doug', 'Nate'], rebar: ['Nate'] };
-const slotOpen = (slot, present) => !SLOT_NEEDS_ABSENT[slot] || missingAll(present, SLOT_NEEDS_ABSENT[slot]);
-
-/** Trimmed restaurant names, first spelling kept, later case-duplicates dropped.
-    A removed place stays in the list so its details can come back. */
+/** Rows of the Restaurants tab: a name, and a cuisine, preferences, and address when given.
+    The first spelling of a name is kept and later ones are dropped. A bare string is a name. */
 export function cleanRestaurants(list) {
   const out = [];
   const seen = new Set();
   for (const raw of list || []) {
-    const name = String(raw?.name ?? raw ?? '').trim().replace(/\s+/g, ' ');
-    const key = name.toLocaleLowerCase();
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    const entry = { name, ...placeFields(raw) };
-    if (raw?.removed) entry.removed = true;
+    const from = raw && typeof raw === 'object' ? raw : { name: raw };
+    const name = tidy(from.name, 80);
+    if (!name || seen.has(nameKey(name))) continue;
+    seen.add(nameKey(name));
+    const entry = { name };
+    const cuisine = tidy(from.cuisine, 40);
+    const preferences = tidy(from.preferences, 120);
+    const address = tidy(from.address, 180);
+    if (cuisine) entry.cuisine = cuisine;
+    if (preferences) entry.preferences = preferences;
+    if (address) entry.address = address;
     out.push(entry);
   }
   return out;
 }
 
-/** Hide a place without dropping its address. */
+const OLD_FIELDS = ['slot', 'weight', 'removed', 'url', 'lat', 'lng'];
+
+/**
+ * The list to show. Nothing saved yet gives the defaults. A list saved before the
+ * Restaurants tab existed becomes the defaults, minus any place that was removed,
+ * followed by the places that were added by hand.
+ */
+export function savedRestaurants(list) {
+  const rows = Array.isArray(list) ? list.filter(Boolean) : [];
+  if (!rows.length) return cleanRestaurants(DEFAULT_RESTAURANTS);
+  if (!rows.some((r) => typeof r === 'object' && OLD_FIELDS.some((f) => f in r))) return cleanRestaurants(rows);
+  const removed = new Set(rows.filter((r) => r.removed).map((r) => nameKey(r.name)));
+  const kept = rows.filter((r) => !r.removed).map((r) => ({ name: r.name, cuisine: r.cuisine, address: r.address }));
+  return cleanRestaurants([...DEFAULT_RESTAURANTS.filter((r) => !removed.has(nameKey(r.name))), ...kept]);
+}
+
 export function withoutRestaurant(list, name) {
-  const key = String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-  return cleanRestaurants(list).map((r) => (r.name.toLocaleLowerCase() === key ? { ...r, removed: true } : r));
+  return cleanRestaurants(list).filter((r) => nameKey(r.name) !== nameKey(name));
 }
 
-/** Add a place, or bring back one that was removed. */
+/** Add a place at the end. A name already on the list is left as it is. */
 export function withRestaurant(list, place) {
-  const raw = typeof place === 'string' ? { name: place } : place || {};
-  const trimmed = String(raw.name || '').trim().replace(/\s+/g, ' ');
-  const key = trimmed.toLocaleLowerCase();
-  const clean = cleanRestaurants(list);
-  if (!key) return clean;
-  const existing = clean.find((r) => r.name.toLocaleLowerCase() === key);
-  const picked = placeFields(raw);
-  if (!existing) return cleanRestaurants([...clean, { name: trimmed, ...picked }]);
-  if (!existing.removed) return clean;
-  const next = { name: existing.name, ...placeFields(existing) };
-  if (picked.address) {
-    next.address = picked.address;
-    delete next.lat;
-    delete next.lng;
-    if (picked.lat != null) {
-      next.lat = picked.lat;
-      next.lng = picked.lng;
-    }
-  }
-  if (picked.cuisine) next.cuisine = picked.cuisine;
-  if (picked.url) next.url = picked.url;
-  if (picked.slot) next.slot = picked.slot;
-  return clean.map((r) => (r === existing ? next : r));
+  return cleanRestaurants([...cleanRestaurants(list), place]);
 }
 
-/** Replace the address of a place already on the list. The name stays. */
+/** Replace the address of a place already on the list. */
 export function updateRestaurantAddress(list, name, place) {
-  const key = String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-  const picked = placeFields(place);
-  if (!key || !picked.address) return cleanRestaurants(list);
-  return cleanRestaurants(list).map((r) => {
-    if (r.name.toLocaleLowerCase() !== key) return r;
-    const next = { name: r.name, address: picked.address, ...placeFields(r) };
-    next.address = picked.address;
-    delete next.lat;
-    delete next.lng;
-    if (r.removed) next.removed = true;
-    if (picked.lat != null) {
-      next.lat = picked.lat;
-      next.lng = picked.lng;
-    }
-    return next;
-  });
+  const address = tidy(place?.address, 180);
+  if (!address) return cleanRestaurants(list);
+  return cleanRestaurants(list).map((r) => (nameKey(r.name) === nameKey(name) ? { ...r, address } : r));
 }
 
-/** Fill in the rotation places that are not already on the list. A removed place stays removed. */
-export function withBuiltinRestaurants(list) {
-  const next = cleanRestaurants(list);
-  for (const builtin of PLACE_CATALOG) {
-    const key = builtin.name.toLocaleLowerCase();
-    const idx = next.findIndex((r) => r.name.toLocaleLowerCase() === key);
-    if (idx < 0) {
-      next.push(cleanRestaurants([builtin])[0]);
-      continue;
-    }
-    const cur = next[idx];
-    if (cur.removed) continue;
-    const filled = { ...cur };
-    if (!filled.cuisine && builtin.cuisine) filled.cuisine = builtin.cuisine;
-    if (!filled.url && builtin.url) filled.url = builtin.url;
-    if (!filled.slot && builtin.slot) filled.slot = builtin.slot;
-    if (!filled.address && builtin.address) filled.address = builtin.address;
-    next[idx] = filled;
-  }
-  return next;
+/** The players a `Without Doug, Nate` preference names. Any other text names nobody. */
+export function mustBeOut(preferences) {
+  const rule = /^\s*without\s+(.+)$/i.exec(String(preferences || ''));
+  if (!rule) return [];
+  return rule[1]
+    .split(/,|&|\band\b/i)
+    .map((n) => n.trim().replace(/[.;]+$/, ''))
+    .filter(Boolean);
 }
 
 function distanceKm(a, b) {
@@ -324,27 +251,9 @@ export function formatMiles(km) {
 }
 
 /** A link that opens the maps app at this place. `platform` is ios, android, or web. */
-export function mapsUrl(place, platform) {
-  const fields = placeFields(place);
-  const name = String(place?.name || '').trim();
-  if (!fields.address && fields.lat == null) return '';
-  if (platform === 'ios') {
-    if (fields.lat != null) return `https://maps.apple.com/?ll=${fields.lat},${fields.lng}&q=${encodeURIComponent(name || fields.address)}`;
-    return `https://maps.apple.com/?q=${encodeURIComponent(fields.address)}`;
-  }
-  if (platform === 'android') {
-    if (fields.lat != null) return `geo:${fields.lat},${fields.lng}?q=${fields.lat},${fields.lng}(${encodeURIComponent(name || fields.address)})`;
-    return `geo:0,0?q=${encodeURIComponent(fields.address)}`;
-  }
-  const query = fields.lat != null ? `${fields.lat},${fields.lng}` : fields.address;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
-
 /** Google Maps search for this place. The name is included so the pin matches the restaurant. */
 export function googleMapsUrl(place) {
-  const fields = placeFields(place);
-  const name = String(place?.name || '').trim();
-  const query = [name, fields.address].filter(Boolean).join(' ') || (fields.lat != null ? `${fields.lat},${fields.lng}` : '');
+  const query = [tidy(place?.name, 80), tidy(place?.address, 180)].filter(Boolean).join(' ');
   if (!query) return '';
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
@@ -355,43 +264,46 @@ function missingAll(present, names) {
   return names.every((n) => !here.has(n.toLocaleLowerCase()));
 }
 
-/** Places still on the list. Old Bukhara is included only when Doug and Nate are both absent,
-    and ReBar only when Nate is. */
+/** Whether a place is an option for the players who are there. With nobody known yet,
+    a place that depends on who is out is not. */
+const isOpen = (place, present) => {
+  const out = mustBeOut(place.preferences);
+  return !out.length || missingAll(present, out);
+};
+
+/** The places that are options for the players who are there, in list order. */
 export function openRestaurants(list, present) {
-  return withBuiltinRestaurants(list).filter((r) => !r.removed && slotOpen(r.slot, present));
+  return cleanRestaurants(list).filter((r) => isOpen(r, present));
 }
 
 /**
  * The place for `date`. Game days before it each take one step, and so does `date`.
  * A day with no games is not a step for the days after it.
- * The steps are Mexican, Lulu, Old Bukhara when Doug and Nate are both absent,
- * one Korean BBQ place, then ReBar when Nate is absent. The barbecue places rotate
- * each time that step is used.
- * `presentByDate` maps a day to the names who are there. A day with no entry keeps
- * the conditional place out.
+ * The steps are the cuisines in list order. Places that share a cuisine take turns each
+ * time that step is used. A step with no place open for the players there is skipped.
+ * `presentByDate` maps a day to the names who are there.
  */
 export function restaurantFor(date, list, gameDays = [], presentByDate = {}) {
-  const entries = withBuiltinRestaurants(list).filter((r) => !r.removed);
+  const entries = cleanRestaurants(list);
   if (!entries.length) return '';
+  const stepOf = (r) => (r.cuisine ? `cuisine:${r.cuisine.toLocaleLowerCase()}` : `name:${nameKey(r.name)}`);
+  const steps = [...new Set(entries.map(stepOf))];
   const days = [...new Set((gameDays || []).filter((d) => d && d < date))].sort();
   days.push(date);
   const attendance = presentByDate && typeof presentByDate === 'object' ? presentByDate : {};
-  let slotAt = 0;
-  let kbbqAt = 0;
+  const used = {};
+  let stepAt = 0;
   let pick = '';
   for (const day of days) {
     const present = Object.prototype.hasOwnProperty.call(attendance, day) ? attendance[day] : null;
     let chosen = '';
-    for (let tries = 0; tries < SLOT_ORDER.length && !chosen; tries++) {
-      const slot = SLOT_ORDER[slotAt % SLOT_ORDER.length];
-      slotAt += 1;
-      const places = entries.filter((r) => r.slot === slot);
+    for (let tries = 0; tries < steps.length && !chosen; tries++) {
+      const step = steps[stepAt % steps.length];
+      stepAt += 1;
+      const places = entries.filter((r) => stepOf(r) === step && isOpen(r, present));
       if (!places.length) continue;
-      if (!slotOpen(slot, present)) continue;
-      if (slot === 'kbbq') {
-        chosen = places[kbbqAt % places.length].name;
-        kbbqAt += 1;
-      } else chosen = places[0].name;
+      used[step] = (used[step] || 0) + 1;
+      chosen = places[(used[step] - 1) % places.length].name;
     }
     if (chosen) pick = chosen;
   }

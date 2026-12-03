@@ -506,15 +506,9 @@ function placeHtml(place, withIcon) {
 
 function renderMeal() {
   const date = S.getViewDate();
-  const state = S.getState();
-  const merged = L.withBuiltinRestaurants(state.restaurants);
-  if (JSON.stringify(L.cleanRestaurants(state.restaurants)) !== JSON.stringify(merged)) {
-    S.setRestaurants(merged);
-    return;
-  }
-  const here = playersThere(date);
-  const name = L.restaurantFor(date, state.restaurants, S.gameDates(), attendanceMap());
-  const places = L.openRestaurants(state.restaurants, here);
+  const list = S.restaurants();
+  const name = L.restaurantFor(date, list, S.gameDates(), attendanceMap());
+  const places = L.openRestaurants(list, playersThere(date));
   if (mealShiftDate !== date) {
     mealShiftDate = date;
     mealShift = 0;
@@ -532,8 +526,7 @@ function renderMeal() {
 }
 
 function renderMealList() {
-  const state = S.getState();
-  const list = L.withBuiltinRestaurants(state.restaurants).filter((r) => !r.removed);
+  const list = S.restaurants();
   $('#mealList').innerHTML = list.length
     ? list
         .map((r) => {
@@ -788,7 +781,7 @@ $('#removeMealDlg').addEventListener('click', (e) => {
   if (!yes && !no && !outside) return;
   const name = $('#removeMealName').textContent;
   d.close();
-  if (yes) S.setRestaurants(L.withoutRestaurant(S.getState().restaurants, name));
+  if (yes) S.setRestaurants(L.withoutRestaurant(S.restaurants(), name));
 });
 let placeEdit = '';
 let placeTimer = 0;
@@ -882,27 +875,15 @@ function openPlace(name) {
   if (placeEdit.length >= 2) searchPlaces(placeEdit);
 }
 
-function latLng(point) {
-  if (!point) return {};
-  const lat = typeof point.lat === 'function' ? point.lat() : point.lat;
-  const lng = typeof point.lng === 'function' ? point.lng() : point.lng;
-  return { lat, lng };
-}
-
 async function resolvePlace(place) {
   const chosen = { name: place.name, address: place.address };
   const prediction = place.prediction;
   if (!prediction?.toPlace) return chosen;
   try {
     const detail = prediction.toPlace();
-    await detail.fetchFields({ fields: ['formattedAddress', 'location'] });
+    await detail.fetchFields({ fields: ['formattedAddress'] });
     const address = String(detail.formattedAddress || '').trim();
     if (address) chosen.address = address;
-    const point = latLng(detail.location);
-    if (Number.isFinite(point.lat) && Number.isFinite(point.lng)) {
-      chosen.lat = point.lat;
-      chosen.lng = point.lng;
-    }
     placeToken = null;
   } catch {
     // The suggestion text is enough to save when details do not load.
@@ -920,7 +901,7 @@ async function pickPlace(place) {
       renderPlaceSuggestions([], 'That place has no address');
       return;
     }
-    const list = S.getState().restaurants;
+    const list = S.restaurants();
     const adding = !placeEdit;
     const next = adding ? L.withRestaurant(list, chosen) : L.updateRestaurantAddress(list, placeEdit, chosen);
     S.setRestaurants(next);

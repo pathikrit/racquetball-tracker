@@ -440,3 +440,57 @@ test('a Score tab from before the rename becomes Scoring and keeps its numbers',
     sheet.setName('Scoring');
   }
 });
+
+test('the restaurant list lives on the Restaurants tab', async () => {
+  await S.pull();
+  await settle();
+  const names = () => rows('Restaurants').map((r) => r[0]);
+  assert.deepEqual(names(), L.DEFAULT_RESTAURANTS.map((r) => r.name), 'an empty tab is filled with the defaults');
+  assert.deepEqual(rows('Restaurants')[2].slice(0, 4), [
+    'Old Bukhara',
+    'Uzbek',
+    'Without Doug, Nate',
+    '606 Kinderkamack Rd, River Edge, NJ 07661',
+  ]);
+  assert.equal(backend.get().state.data.restaurants, undefined, 'the saved state no longer carries the list');
+
+  S.setRestaurants(L.withRestaurant(L.withoutRestaurant(S.restaurants(), 'Lulu'), { name: 'Pho Place', address: '1 A St' }));
+  await settle();
+  assert.equal(names().includes('Lulu'), false);
+  assert.deepEqual(rows('Restaurants').at(-1).slice(0, 4), ['Pho Place', '', '', '1 A St']);
+
+  // An edit made in the sheet is what every phone shows after its next sync.
+  const sh = backend.sheets.get('Restaurants');
+  sh.getRange(2, 1, 1, 4).setValues([['Taco Truck', 'Mexican', 'Without Rick', '']]);
+  await S.pull();
+  assert.deepEqual(S.restaurants()[0], { name: 'Taco Truck', cuisine: 'Mexican', preferences: 'Without Rick' });
+});
+
+test('a script from before the Restaurants tab leaves the list on the phone', async () => {
+  const before = rows('Restaurants').length;
+  const orig = globalThis.fetch;
+  const posts = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    if (opts.method === 'POST') posts.push(JSON.parse(opts.body).action);
+    const res = await orig(url, opts);
+    if (String(url).includes('sheet=') || opts.method === 'POST') return res;
+    const json = await res.json();
+    delete json.restaurants;
+    return { ok: true, status: 200, json: async () => json };
+  };
+  mem.delete('rb.state.v1');
+  try {
+    const S2 = await import('../js/store.js?old-script');
+    await S2.pull();
+    assert.deepEqual(S2.restaurants(), L.cleanRestaurants(L.DEFAULT_RESTAURANTS));
+    S2.setRestaurants(L.withoutRestaurant(S2.restaurants(), 'ReBar'));
+    await new Promise((r) => setTimeout(r, 450));
+    await S2.flush();
+    assert.equal(S2.restaurants().some((r) => r.name === 'ReBar'), false, 'the edit is kept on this phone');
+    assert.equal(posts.includes('restaurants'), false, 'nothing the old script does not know is sent');
+    assert.equal(S2.getSync().status, 'idle');
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal(rows('Restaurants').length, before);
+});

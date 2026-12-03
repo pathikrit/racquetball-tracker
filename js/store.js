@@ -33,7 +33,9 @@ let sync = { status: API_URL ? 'idle' : 'local', error: '' };
 function blank() {
   return {
     roster: [...L.DEFAULT_ROSTER],
+    // The Restaurants tab, as last read. `restaurantTab` is set once the script serves that tab.
     restaurants: [],
+    restaurantTab: false,
     live: blankLive(),
     log: {},
     undo: [],
@@ -280,21 +282,20 @@ export function gameDates() {
     .map(([date]) => date);
 }
 
+/** The restaurant list to show: the tab's rows, or the defaults until there are any. */
+export const restaurants = () => L.savedRestaurants(state.restaurants);
+
+/** Save the list on this device and, once the script has a Restaurants tab, on the sheet. */
 export function setRestaurants(list) {
   const clean = L.cleanRestaurants(list);
-  const prev = L.cleanRestaurants(state.restaurants);
-  const sameRow = (a, b) =>
-    a.name === b.name &&
-    !!a.removed === !!b.removed &&
-    a.address === b.address &&
-    a.lat === b.lat &&
-    a.lng === b.lng &&
-    a.cuisine === b.cuisine &&
-    a.url === b.url &&
-    a.slot === b.slot;
-  const sameList = clean.length === prev.length && clean.every((r, i) => sameRow(r, prev[i]));
-  if (sameList) return;
-  commit({ restaurants: clean });
+  if (JSON.stringify(clean) === JSON.stringify(restaurants())) return;
+  commit({ restaurants: clean, pending: restaurantOps(state.pending, clean) }, { remoteState: false });
+}
+
+/** Replace any queued restaurant write with one for `list`. A script without the tab gets none. */
+function restaurantOps(pending, list) {
+  if (!state.restaurantTab) return pending;
+  return [...pending.filter((p) => p.action !== 'restaurants' || p === inflight), { action: 'restaurants', restaurants: list }];
 }
 
 export function setRoster(roster) {
@@ -399,6 +400,21 @@ function adoptRemote(remote) {
   if (remote.roster?.length && !state.pending.some((p) => p.action === 'roster')) next.roster = remote.roster;
   const score = L.cleanScore(remote.score);
   if (score) next.score = score;
+  if (Array.isArray(remote.restaurants)) {
+    next.restaurantTab = true;
+    const queued = state.pending.some((p) => p.action === 'restaurants');
+    if (remote.restaurants.length) {
+      if (!queued) next.restaurants = L.cleanRestaurants(remote.restaurants);
+    } else if (!queued) {
+      // An empty tab is filled from this phone: its saved list, or the defaults.
+      const mine = L.savedRestaurants(state.restaurants.length ? state.restaurants : remote.state?.data?.restaurants);
+      next.restaurants = mine;
+      next.pending = [...state.pending, { action: 'restaurants', restaurants: mine }];
+    }
+  } else if (!state.restaurants.length && Array.isArray(remote.state?.data?.restaurants)) {
+    // A script from before the Restaurants tab keeps the list in the saved state.
+    next.restaurants = L.savedRestaurants(remote.state.data.restaurants);
+  }
   const rs = remote.state;
   const data = rs?.data;
   if (data && rs.updatedAt > state.updatedAt && !state.dirty) {
@@ -407,7 +423,6 @@ function adoptRemote(remote) {
       next.live = data.live || blankLive();
       next.undo = data.undo || [];
       next.redo = data.redo || [];
-      if (Array.isArray(data.restaurants)) next.restaurants = data.restaurants;
     } else if (data.session) {
       Object.assign(next, fromV1(data.session), { undo: [], redo: [] });
     }
@@ -469,8 +484,7 @@ async function drain() {
         live: state.live,
         undo: state.undo,
         redo: state.redo,
-        restaurants: state.restaurants || [],
-      };
+          };
       state = { ...state, dirty: false };
       persist();
       const res = await call({ action: 'saveState', updatedAt: state.updatedAt, state: body });

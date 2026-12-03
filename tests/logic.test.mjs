@@ -24,21 +24,33 @@ function checkIn(names, rng) {
 
 const teammates = (sides, a, b) => sides.some((t) => t.includes(a) && t.includes(b));
 
-test('restaurant names are trimmed and listed once', () => {
+test('restaurant rows are trimmed and a name is listed once', () => {
   const list = ['Pho', ' pho ', 'Pizza', 'Tacos', 'Ramen'];
   assert.deepEqual(L.cleanRestaurants(list), [{ name: 'Pho' }, { name: 'Pizza' }, { name: 'Tacos' }, { name: 'Ramen' }]);
   assert.deepEqual(
-    L.cleanRestaurants([{ name: ' Pho ', weight: 5 }, { name: 'pho' }, 'Ramen']),
-    [{ name: 'Pho' }, { name: 'Ramen' }],
-    'a weight saved by the old voting screen is dropped',
+    L.cleanRestaurants([
+      { name: ' Pho ', cuisine: ' Vietnamese ', preferences: '', address: ' 1  A St ' },
+      { name: 'pho', cuisine: 'Other' },
+      { name: '' },
+    ]),
+    [{ name: 'Pho', cuisine: 'Vietnamese', address: '1 A St' }],
   );
 });
 
-test('dinner rotates Mexican, Lulu, Bukhara, then the Korean BBQ places', () => {
-  const here = { Rick: true, Leo: true, Linh: true, Nate: true, Doug: true };
+test('a Without preference names the players who have to be out', () => {
+  assert.deepEqual(L.mustBeOut('Without Doug, Nate'), ['Doug', 'Nate']);
+  assert.deepEqual(L.mustBeOut(' without doug and Nate.'), ['doug', 'Nate']);
+  assert.deepEqual(L.mustBeOut('Without Nate'), ['Nate']);
+  assert.deepEqual(L.mustBeOut('Cash only'), []);
+  assert.deepEqual(L.mustBeOut(''), []);
+});
+
+test('dinner follows the cuisines in list order, and places that share one take turns', () => {
+  const list = L.savedRestaurants([]);
+  assert.deepEqual(list, L.cleanRestaurants(L.DEFAULT_RESTAURANTS), 'nothing saved yet gives the defaults');
   const days = Array.from({ length: 10 }, (_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`);
-  const present = Object.fromEntries(days.map((d) => [d, Object.keys(here)]));
-  const pick = (date, games = days) => L.restaurantFor(date, [], games, present);
+  const everyone = Object.fromEntries(days.map((d) => [d, ['Rick', 'Leo', 'Linh', 'Nate', 'Doug']]));
+  const pick = (date, games = days, present = everyone) => L.restaurantFor(date, list, games, present);
   assert.deepEqual(days.map((d) => pick(d)), [
     'Viva Margarita',
     'Lulu',
@@ -51,45 +63,63 @@ test('dinner rotates Mexican, Lulu, Bukhara, then the Korean BBQ places', () => 
     'Cast Iron Pot',
     'Viva Margarita',
   ]);
-  assert.equal(pick('2026-01-01'), pick('2026-01-01', days), 'later game days do not change the first');
-  const absent = Object.fromEntries(days.map((d) => [d, ['Rick', 'Leo', 'Linh']]));
-  assert.equal(L.restaurantFor('2026-01-03', [], days, absent), 'Old Bukhara');
-  assert.equal(L.restaurantFor('2026-01-04', [], days, absent), 'Obaltan');
   assert.equal(
-    L.restaurantFor('2026-01-05', [], ['2026-01-01', '2026-01-03', '2026-01-05'], present),
+    pick('2026-01-05', ['2026-01-01', '2026-01-03', '2026-01-05']),
     'Obaltan',
     'days with no games do not take a step',
   );
-  const saved = [
-    { name: 'Obaltan', address: '799 Abbott Blvd, Fort Lee, NJ 07024', lat: 40.83, lng: -73.98 },
-    { name: 'Viva Margarita', address: '774 Main St, Hackensack, NJ 07601', lat: 40.9, lng: -74.04 },
-  ];
-  const merged = L.withBuiltinRestaurants(saved);
-  const viva = merged.find((r) => r.name === 'Viva Margarita');
-  assert.equal(viva.cuisine, 'Mexican');
-  assert.equal(viva.address, '774 Main St, Hackensack, NJ 07601');
-  assert.equal(viva.lat, 40.9);
-  assert.equal(merged.find((r) => r.name === 'Lulu').cuisine, 'Mediterranean');
-  assert.equal(merged.find((r) => r.name === 'Old Bukhara').cuisine, 'Uzbek');
-  assert.ok(merged.find((r) => r.name === 'The Kalbi').url.startsWith('https://'));
-  assert.equal(L.openRestaurants(saved, ['Doug', 'Nate']).some((r) => r.name === 'Old Bukhara'), false);
-  assert.equal(L.openRestaurants(saved, ['Rick']).some((r) => r.name === 'Old Bukhara'), true);
-  assert.equal(merged.find((r) => r.name === 'ReBar').cuisine, 'American');
-  assert.equal(L.openRestaurants(saved, ['Rick', 'Nate']).some((r) => r.name === 'ReBar'), false);
-  assert.equal(L.openRestaurants(saved, ['Rick', 'Doug']).some((r) => r.name === 'ReBar'), true);
   const noNate = Object.fromEntries(days.map((d) => [d, ['Rick', 'Leo', 'Linh', 'Doug']]));
   assert.deepEqual(
-    days.slice(0, 5).map((d) => L.restaurantFor(d, [], days, noNate)),
+    days.slice(0, 5).map((d) => pick(d, days, noNate)),
     ['Viva Margarita', 'Lulu', 'Obaltan', 'ReBar', 'Viva Margarita'],
     'ReBar follows the barbecue step when Nate is out',
   );
+  const neither = Object.fromEntries(days.map((d) => [d, ['Rick', 'Leo', 'Linh']]));
   assert.deepEqual(
-    days.slice(0, 5).map((d) => L.restaurantFor(d, [], days, absent)),
+    days.slice(0, 5).map((d) => pick(d, days, neither)),
     ['Viva Margarita', 'Lulu', 'Old Bukhara', 'Obaltan', 'ReBar'],
   );
-  const noLulu = L.withoutRestaurant(merged, 'Lulu');
-  assert.equal(L.restaurantFor('2026-01-02', noLulu, days, present), 'Obaltan');
-  assert.ok(L.googleMapsUrl(viva).includes('google.com/maps'));
+  assert.equal(pick('2026-01-03', days, {}), 'Obaltan', 'with nobody known yet, a place that needs someone out waits');
+
+  const open = (present) => L.openRestaurants(list, present).map((r) => r.name);
+  assert.equal(open(['Doug', 'Nate']).includes('Old Bukhara'), false);
+  assert.equal(open(['Rick', 'Nate']).includes('Old Bukhara'), false);
+  assert.equal(open(['Rick']).includes('Old Bukhara'), true);
+  assert.equal(open(['Rick', 'Nate']).includes('ReBar'), false);
+  assert.equal(open(['Rick', 'Doug']).includes('ReBar'), true);
+  assert.equal(open(null).includes('ReBar'), false);
+
+  // The sheet decides the rotation: reorder the rows, or change a preference, and the picks follow.
+  const mine = [
+    { name: 'Pho', cuisine: 'Vietnamese' },
+    { name: 'Tacos', cuisine: 'Mexican', preferences: 'Without Rick' },
+    { name: 'Burritos', cuisine: 'mexican' },
+    { name: 'Diner' },
+  ];
+  assert.deepEqual(
+    days.slice(0, 6).map((d) => L.restaurantFor(d, mine, days, noNate)),
+    ['Pho', 'Burritos', 'Diner', 'Pho', 'Burritos', 'Diner'],
+  );
+  assert.equal(L.restaurantFor('2026-01-02', L.withoutRestaurant(list, 'lulu'), days, everyone), 'Obaltan');
+  assert.ok(L.googleMapsUrl(list[0]).includes('Viva%20Margarita%20774%20Main%20St'));
+});
+
+test('a list saved before the Restaurants tab keeps its removals and its added places', () => {
+  const old = [
+    { name: 'Viva Margarita', weight: 1, slot: 'mexican', cuisine: 'Mexican', address: '774 Main St, Hackensack, NJ 07601' },
+    { name: 'Lulu', weight: 1, slot: 'lulu', removed: true },
+    { name: 'Obaltan', weight: 3, slot: 'kbbq', lat: 40.83, lng: -73.98 },
+    { name: 'Pho Place', weight: 2, address: '1 A St', lat: 1, lng: 2 },
+    { name: 'Gone Diner', weight: 1, removed: true },
+  ];
+  const list = L.savedRestaurants(old);
+  assert.deepEqual(
+    list.map((r) => r.name),
+    ['Viva Margarita', 'Old Bukhara', 'Obaltan', 'The Kalbi', 'Cast Iron Pot', 'ReBar', 'Pho Place'],
+  );
+  assert.deepEqual(list.at(-1), { name: 'Pho Place', address: '1 A St' });
+  assert.equal(list.find((r) => r.name === 'Old Bukhara').preferences, 'Without Doug, Nate');
+  assert.deepEqual(L.savedRestaurants(list), list, 'a list already in the new shape is kept as it is');
 });
 
 test('the restaurant arrows wrap around the list', () => {
@@ -100,38 +130,21 @@ test('the restaurant arrows wrap around the list', () => {
   assert.equal(L.cycleIndex(0, 1, 0), -1);
 });
 
-test('a removed restaurant leaves the rotation and can come back', () => {
+test('a removed restaurant leaves the list and can be added again', () => {
   const list = [{ name: 'Pho' }, { name: 'Pizza' }];
   const removed = L.withoutRestaurant(list, 'pho');
-  assert.deepEqual(removed, [{ name: 'Pho', removed: true }, { name: 'Pizza' }]);
-  assert.equal(
-    L.restaurantFor('2026-05-01', removed, ['2026-05-01', '2026-05-02', '2026-05-03'], {
-      '2026-05-01': ['Doug', 'Nate'],
-    }),
-    'Viva Margarita',
-  );
-  const back = L.withRestaurant(removed, 'PHO');
-  assert.deepEqual(back, list);
-  assert.deepEqual(L.withRestaurant(back, 'Pho'), back);
+  assert.deepEqual(removed, [{ name: 'Pizza' }]);
+  assert.deepEqual(L.withRestaurant(removed, 'PHO'), [{ name: 'Pizza' }, { name: 'PHO' }]);
+  assert.deepEqual(L.withRestaurant(list, 'pho'), list, 'a name already on the list is not added twice');
 });
 
 test('a restaurant keeps the address picked for it, and maps opens there', () => {
-  const added = L.withRestaurant([], {
-    name: ' Near ',
-    address: ' 10 Main St, Reston, VA ',
-    lat: 38.96,
-    lng: -77.36,
-    km: 1,
-  });
-  assert.deepEqual(added, [{ name: 'Near', address: '10 Main St, Reston, VA', lat: 38.96, lng: -77.36 }]);
-  const moved = L.updateRestaurantAddress(added, 'near', { name: 'Other', address: '1 Oak St', lat: 1, lng: 2 });
-  assert.equal(moved[0].name, 'Near');
-  assert.equal(moved[0].address, '1 Oak St');
-  assert.equal(moved[0].lat, 1);
-  assert.equal(L.mapsUrl({ name: 'Near' }, 'web'), '');
-  assert.equal(L.mapsUrl(moved[0], 'web'), 'https://www.google.com/maps/search/?api=1&query=1%2C2');
-  assert.match(L.mapsUrl(moved[0], 'android'), /^geo:1,2\?q=1,2\(/);
-  assert.match(L.mapsUrl(moved[0], 'ios'), /^https:\/\/maps\.apple\.com\/\?ll=1,2&q=Near$/);
+  const added = L.withRestaurant([], { name: ' Near ', address: ' 10 Main St, Reston, VA ', km: 1 });
+  assert.deepEqual(added, [{ name: 'Near', address: '10 Main St, Reston, VA' }]);
+  const moved = L.updateRestaurantAddress(added, 'near', { name: 'Other', address: '1 Oak St' });
+  assert.deepEqual(moved, [{ name: 'Near', address: '1 Oak St' }]);
+  assert.equal(L.googleMapsUrl({}), '');
+  assert.equal(L.googleMapsUrl(moved[0]), 'https://www.google.com/maps/search/?api=1&query=Near%201%20Oak%20St');
   const places = L.placesFromPhoton(
     [
       { properties: { name: 'Far', street: 'A St', city: 'Farville', state: 'NJ' }, geometry: { coordinates: [-74, 40.8] } },
