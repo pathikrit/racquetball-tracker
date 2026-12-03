@@ -709,9 +709,11 @@
         const dayMatches = matches.filter((m) => m.date === day);
         const earlier = gameDays.findLast((d) => d < day);
         const later = gameDays.find((d) => d > day && d < today) ?? (day < today ? today : undefined);
-        // Who was there on each game day up to the one shown: whoever played, and today whoever is checked in.
+        // Who was there on each game day up to the one shown. Today it is whoever is present or resting now,
+        // so marking someone absent can change the place. An earlier day, or today with nobody marked, is whoever played.
+        const around = [...here, ...resting];
         const attendance = [...gameDays.filter((d) => d < day), day].map((d) =>
-          uniq([...playersIn(matches.filter((m) => m.date === d)), ...(d === today ? [...here, ...resting] : [])]),
+          d === today && around.length ? around : playersIn(matches.filter((m) => m.date === d)),
         );
 
         const write = async (set) => {
