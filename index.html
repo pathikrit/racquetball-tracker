@@ -518,6 +518,20 @@
         `;
       }
 
+      /**
+       * The tint behind a number in the stats table: red at 0, yellow at a half, green at 1.
+       * Astryx has no color scale, so this is inline style, like the court's floor.
+       */
+      const shade = (at) => ({ background: `hsl(${Math.round(120 * at)} 80% 45% / 0.3)`, borderRadius: 6, padding: '2px 6px', marginInline: -6 });
+      /** Where a win rate sits when `even`, the rate an even player would have, is the middle. */
+      const against = (rate, even) => (rate <= even ? rate / even / 2 : 0.5 + (rate - even) / (1 - even) / 2);
+      /** Where a score sits by rank: zero is the middle, the best gain is 1 and the worst loss is 0. */
+      const ranked = (score, scores) => {
+        const side = scores.filter((other) => other && other > 0 === score > 0);
+        const share = side.filter((other) => Math.abs(other) <= Math.abs(score)).length / (side.length || 1);
+        return 0.5 + (Math.sign(score) * share) / 2;
+      };
+
       function Stats({ matches, table, today, day, canEdit, onInfo, onWinner, onDelete }) {
         const [scope, setScope] = useState('all');
         const [back, setBack] = useState(0);
@@ -529,6 +543,7 @@
         const dates = uniq(shown.map((m) => m.date)).sort().reverse();
         const rows = standings(shown, table);
         const stars = awards(rows);
+        const scores = rows.map((r) => r.score);
         // A column sorts by win rate. A player with no games in it stays last in both directions.
         const rate = (r, game) => (r[game].played ? r[game].wins / r[game].played : null);
         const value = (r) => (sort.key === 'score' ? r.score : rate(r, sort.key));
@@ -547,10 +562,13 @@
             ${mark(r.player, stars)}
           <//>
         `;
+        // An even player wins half of singles and doubles and a third of triples. Total mixes those by the games played.
+        const even = (r, game) =>
+          game === 'Total' ? (r.Singles.played / 2 + r.Doubles.played / 2 + r.Triples.played / 3) / r.Total.played : game === 'Triples' ? 1 / 3 : 1 / 2;
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap">
+                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${shade(against(rate(r, game), even(r, game)))}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
@@ -566,7 +584,9 @@
             ...wide(width),
             renderCell: record(game),
           })),
-          { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: (r) => html`<${Text} hasTabularNumbers>${signed(r.score)}<//>` },
+          { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: (r) => html`
+              <${HStack} hAlign="end" style=${shade(ranked(r.score, scores))}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
+            ` },
         ];
         const arrow = (label, icon, isDisabled, to) => button(label, icon, { size: 'sm', isDisabled, onClick: () => setBack(to) });
         const count = (n, one) => `${n} ${one}${n === 1 ? '' : one === 'match' ? 'es' : 's'}`;
