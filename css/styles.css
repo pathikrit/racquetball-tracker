@@ -150,31 +150,24 @@ main {
   line-height: 1.2;
   font-weight: 700;
 }
+.brand-row {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+.brand-row h1 {
+  min-width: 0;
+}
 .links {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
 }
 .links .btn {
   width: 34px;
   min-width: 34px;
   height: 34px;
   padding: 0;
-}
-.version {
-  color: var(--muted);
-  font:
-    12px/1 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Consolas,
-    monospace;
-  text-decoration: none;
-  padding: 0 2px;
-}
-.version:hover {
-  color: var(--text);
-  text-decoration: underline;
 }
 .day-nav {
   display: flex;

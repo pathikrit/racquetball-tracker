@@ -1318,20 +1318,13 @@ document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest?.('[data-tip]')) hideTip();
 });
 
+/** On the published site the GitHub button opens the commit that was deployed. */
 function showBuild() {
-  const link = $('#buildLink');
-  if (!link) return;
-  const sha = link.dataset.sha || '';
-  if (!sha || sha.includes('_')) {
-    link.hidden = true;
-    return;
-  }
-  const short = sha.slice(0, 7);
-  link.hidden = false;
-  link.textContent = short;
+  const link = $('#repoLink');
+  const sha = link?.dataset.sha || '';
+  if (!sha || sha.includes('_')) return;
   link.href = `https://github.com/vtlinh/racquetball-tracker/commit/${sha}`;
-  link.title = `Deployed ${short}`;
-  link.setAttribute('aria-label', `Deployed commit ${short}`);
+  link.title = `Deployed commit ${sha.slice(0, 7)}`;
 }
 
 hydrateIcons();
