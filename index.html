@@ -145,7 +145,6 @@
       import { Text } from '@astryxdesign/core/Text';
       import { useToast } from '@astryxdesign/core/Toast';
       import { Tooltip } from '@astryxdesign/core/Tooltip';
-      import { ToggleButton } from '@astryxdesign/core/ToggleButton';
       import { VStack } from '@astryxdesign/core/VStack';
 
       // The web app URL of apps-script/Code.gs. While it is empty the page reads the public sheet
@@ -332,38 +331,34 @@
 
       /** The court, the players sitting out, and the check-in row. */
       function Lineup({ roster, sides, bench, resting, history, stars, canEdit, onChange, onWin, onState }) {
-        const [picked, setPicked] = useState(null);
-        const toast = useToast();
         const court = sides.flat();
         const here = [...court, ...bench];
-        const tap = (name) => {
-          setPicked(picked ? null : name);
-          if (!picked || picked === name) return;
-          const swap = (p) => (p === picked ? name : p === name ? picked : p);
-          const next = { sides: sides.map((side) => side.map(swap)), bench: bench.map(swap) };
-          if (bench.includes(picked) !== bench.includes(name)) next.sides = split(next.sides.flat(), history);
-          else if (next.sides.some((team) => teamKey(team) === lastWinners(history)))
-            return toast({ body: 'The last winners do not team up again right away.', type: 'error', isAutoHide: true });
-          onChange(next);
+        // The lineup after a player on the court trades places with one who is waiting. The court is split again.
+        const swapped = (one, other) => {
+          const swap = (p) => (p === one ? other : p === other ? one : p);
+          return { sides: split(court.map(swap), history), bench: bench.map(swap) };
         };
         // Every player's box is as wide as the longest name needs.
         const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
-        const player = (name, size, text = name) =>
-          canEdit
-            ? tip(
-                picked && picked !== name ? `Swap ${picked} and ${name}` : `Pick ${name} to swap`,
-                html`<${ToggleButton} label=${name} size=${size} isPressed=${picked === name} onPressedChange=${() => tap(name)}>${text}<//>`,
-                name,
-              )
-            : html`<span key=${name}>${text}</span>`;
+        // A name on the court opens a menu: sit out, or trade places with someone who is waiting for a turn.
+        const player = (name) => {
+          const text = html`<${Text} size="2xl" weight="bold">${name}<//>`;
+          if (!canEdit) return html`<span key=${name}>${text}</span>`;
+          const items = [
+            { label: 'Sit out', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
+            ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onChange(swapped(name, other)) })),
+          ];
+          const trigger = (props) => html`<button type="button" aria-label=${`${name}: sit out or swap`} ...${props}>${text}</button>`;
+          return tip(`Sit ${name} out or swap`, html`<${DropdownMenu} renderTrigger=${trigger} items=${items} menuWidth=${170} />`, name);
+        };
         // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
         const team = (side, i, first = i === 0, padding = 2) => {
-          const trophy = canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: 'lg', onClick: () => (setPicked(null), onWin(i)) });
+          const trophy = canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: 'lg', onClick: () => onWin(i) });
           return html`
             <${HStack} key=${i} gap=${1} vAlign="center" padding=${padding}>
               ${first && trophy}
               <${VStack} gap=${0} hAlign="center">
-                ${side.map((name) => player(name, 'lg', html`<${Text} size="2xl" weight="bold">${name}<//>`))}
+                ${side.map(player)}
               <//>
               ${first || trophy}
             <//>
@@ -386,14 +381,11 @@
                   `}
             <//>
             ${canEdit &&
-            here.length > 1 &&
+            bench.length > 0 &&
             html`
-              <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
-                <${HStack} gap=${1} vAlign="center" wrap="wrap">
-                  <${Text} color="secondary">Out<//>
-                  ${bench.length ? bench.map((name) => player(name, 'sm')) : html`<${Text} color="disabled">nobody<//>`}
-                <//>
-                <${Text} type="supporting" color="secondary">${picked ? 'tap another name' : 'tap names to swap'}<//>
+              <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                <${Text} color="secondary">Out<//>
+                ${bench.map((name) => html`<${Text} key=${name}>${name}<//>`)}
               <//>
             `}
             ${canEdit &&
@@ -418,7 +410,7 @@
                     label,
                     icon: fa(label === 'Present' ? 'person-waving' : icons[label]),
                     endContent: state === label && fa('check'),
-                    onClick: () => state !== label && (setPicked(null), onState(name, label)),
+                    onClick: () => state !== label && onState(name, label),
                   }));
                   const box = (trigger) => html`<button type="button" aria-label=${`${name}: ${state}`} ...${trigger}>${card}</button>`;
                   return tip(`${name} is ${state.toLowerCase()}. Tap to change.`, html`<${DropdownMenu} renderTrigger=${box} items=${items} menuWidth=${150} />`, name);
