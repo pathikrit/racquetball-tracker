@@ -597,12 +597,12 @@
         return html`
           <${VStack} gap=${2}>
             <${HStack} gap=${2} vAlign="center" hAlign="between" wrap="wrap">
-              <${SegmentedControl} label="Period" value=${scope} onChange=${(next) => (setScope(next), setBack(0), setOpened(null))}>
+              <${SegmentedControl} label="Period" value=${day ? 'day' : scope} onChange=${(next) => next !== 'day' && (setScope(next), setBack(0), setOpened(null))}>
                 <${SegmentedControlItem} value="all" label="All" />
                 <${SegmentedControlItem} value="year" label="Year" />
                 <${SegmentedControlItem} value="month" label="Month" />
+                ${day && html`<${SegmentedControlItem} value="day" label=${dayName(day)} />`}
               <//>
-              ${day && html`<${Text} weight="bold">${dayName(day)}<//>`}
               ${period &&
               !day &&
               html`
