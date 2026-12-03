@@ -161,6 +161,8 @@
       const ZONE = 'America/New_York';
       const TABS = ['Players', 'Matches', 'Scoring', 'Restaurants'];
       const MAX_ON_COURT = 4;
+      // What a player can be today, and the color of their box.
+      const STATES = { Present: 'blue', Resting: 'orange', Absent: 'gray' };
 
       const html = htm.bind(createElement);
       const fa = (name, kind = 'solid') => html`<i className=${`fa-${kind} fa-${name}`} aria-hidden="true" />`;
@@ -322,12 +324,11 @@
       }
 
       /** The court, the players sitting out, and the check-in row. */
-      function Lineup({ roster, sides, bench, history, stars, canEdit, onChange, onWin, onCheckIn }) {
+      function Lineup({ roster, sides, bench, resting, history, stars, canEdit, onChange, onWin, onState }) {
         const [picked, setPicked] = useState(null);
         const toast = useToast();
         const court = sides.flat();
         const here = [...court, ...bench];
-        const change = (lineup) => (setPicked(null), onChange(lineup));
         const tap = (name) => {
           setPicked(picked ? null : name);
           if (!picked || picked === name) return;
@@ -338,13 +339,8 @@
             return toast({ body: 'The last winners do not team up again right away.', type: 'error', isAutoHide: true });
           onChange(next);
         };
-        const sit = (name) =>
-          change(
-            bench.includes(name)
-              ? { sides: split([...court, name], history), bench: without(bench, name) }
-              : { sides: split(without(court, name), history), bench: [...bench, name] },
-          );
-        const canSit = (name) => (bench.includes(name) ? court.length < MAX_ON_COURT : court.length > 2);
+        // Every player's box is as wide as the longest name needs.
+        const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
         const player = (name, size, text = name) =>
           canEdit
             ? html`
@@ -399,24 +395,31 @@
             `}
             ${canEdit &&
             html`
-              <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
+              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
                 ${roster.map((name) => {
-                  const state = bench.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
-                  const pick = (label, icon, isDisabled, onClick) => ({
+                  const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
+                  // A present player holds a paddle on the court and a phone while waiting for a turn.
+                  const icons = { Present: court.includes(name) ? 'table-tennis-paddle-ball' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
+                  const items = Object.keys(STATES).map((label) => ({
                     label,
-                    icon: fa(icon),
+                    icon: fa(label === 'Present' ? 'table-tennis-paddle-ball' : icons[label]),
                     endContent: state === label && fa('check'),
-                    isDisabled: state !== label && isDisabled,
-                    onClick: () => state !== label && onClick(),
-                  });
-                  const items = [
-                    pick('Present', 'person-running', state === 'Resting' && !canSit(name), () => (state === 'Absent' ? (setPicked(null), onCheckIn(name, true)) : sit(name))),
-                    pick('Resting', 'mug-hot', state === 'Present' && !canSit(name), () => (state === 'Absent' ? change({ sides, bench: [...bench, name] }) : sit(name))),
-                    pick('Absent', 'door-open', false, () => (setPicked(null), onCheckIn(name, false))),
-                  ];
-                  const icon = mark(name, stars) ?? (state === 'Resting' ? fa('mug-hot') : undefined);
-                  const chip = { label: name, size: 'sm', icon, variant: state === 'Absent' ? 'ghost' : 'secondary' };
-                  return html`<${DropdownMenu} key=${name} button=${chip} items=${items} hasChevron=${false} menuWidth=${150} />`;
+                    onClick: () => state !== label && (setPicked(null), onState(name, label)),
+                  }));
+                  const text = [name, mark(name, stars)].filter(Boolean).join(' ');
+                  const box = (trigger) => html`
+                    <button type="button" aria-label=${`${name}: ${state}`} ...${trigger}>
+                      <${Card} variant=${STATES[state]} padding=${1} width=${width}>
+                        <${HStack} gap=${1} vAlign="center" hAlign="center">
+                          ${fa(icons[state])}
+                          <${Text} size="sm" weight="medium" textWrap="nowrap" color=${state === 'Absent' ? 'disabled' : 'primary'}>
+                            ${state === 'Resting' ? html`<em>${text}</em>` : text}
+                          <//>
+                        <//>
+                      <//>
+                    </button>
+                  `;
+                  return html`<${DropdownMenu} key=${name} renderTrigger=${box} items=${items} menuWidth=${150} />`;
                 })}
               <//>
             `}
@@ -699,6 +702,8 @@
         const status = Object.fromEntries(data.Players.map(([name, status, day]) => [name, day === today ? status : '']));
         const sides = [1, 2, 3].map((n) => roster.filter((p) => status[p] === `Side ${n}`)).filter((side) => side.length);
         const bench = roster.filter((p) => status[p] === 'Bench');
+        // Resting players are here but take no turn until they choose to play again.
+        const resting = roster.filter((p) => status[p] === 'Rest');
         const here = [...sides.flat(), ...bench];
         const gameDays = uniq(matches.map((m) => m.date)).sort();
         const dayMatches = matches.filter((m) => m.date === day);
@@ -706,7 +711,7 @@
         const later = gameDays.find((d) => d > day && d < today) ?? (day < today ? today : undefined);
         // Who was there on each game day up to the one shown: whoever played, and today whoever is checked in.
         const attendance = [...gameDays.filter((d) => d < day), day].map((d) =>
-          uniq([...playersIn(matches.filter((m) => m.date === d)), ...(d === today ? here : [])]),
+          uniq([...playersIn(matches.filter((m) => m.date === d)), ...(d === today ? [...here, ...resting] : [])]),
         );
 
         const write = async (set) => {
@@ -733,14 +738,18 @@
           setSteps({ [from]: steps[from].slice(0, -1), [to]: [...steps[to], snapshot()] });
           write(steps[from].at(-1));
         };
-        const lineupRows = (lineup) =>
+        const lineupRows = (lineup, rest = resting) =>
           roster.map((name) => {
             const side = lineup.sides.findIndex((s) => s.includes(name));
-            const next = side >= 0 ? `Side ${side + 1}` : lineup.bench.includes(name) ? 'Bench' : '';
+            const next = side >= 0 ? `Side ${side + 1}` : lineup.bench.includes(name) ? 'Bench' : rest.includes(name) ? 'Rest' : '';
             return [name, next, next && today];
           });
         const setLineup = (lineup) => save({ Players: lineupRows(lineup) });
-        const checkIn = (name, isHere) => setLineup(plan(isHere ? [...here, name] : without(here, name), dayMatches));
+        const setState = (name, state) => {
+          const playing = without(here, name).concat(state === 'Present' ? name : []);
+          const rest = without(resting, name).concat(state === 'Resting' ? name : []);
+          save({ Players: lineupRows(plan(playing, dayMatches), rest) });
+        };
         const win = (i) => {
           const time = day === today ? now.toFormat('HH:mm') : '';
           const row = [day, time, ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
@@ -793,12 +802,13 @@
                 roster=${roster}
                 sides=${sides}
                 bench=${bench}
+                resting=${resting}
                 history=${dayMatches}
                 stars=${awards(standings(dayMatches, table))}
                 canEdit=${canEdit}
                 onChange=${setLineup}
                 onWin=${win}
-                onCheckIn=${checkIn}
+                onState=${setState}
               />
               <${Dinner} key=${day} places=${places} days=${attendance} canEdit=${canEdit} />
               <${Stats}
