@@ -144,6 +144,7 @@
       import { proportional, Table } from '@astryxdesign/core/Table';
       import { Text } from '@astryxdesign/core/Text';
       import { useToast } from '@astryxdesign/core/Toast';
+      import { Tooltip } from '@astryxdesign/core/Tooltip';
       import { ToggleButton } from '@astryxdesign/core/ToggleButton';
       import { VStack } from '@astryxdesign/core/VStack';
 
@@ -270,7 +271,9 @@
       const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, dd-LLL-yy');
       /** The crown and the poop are the two emoji on the page. Every other icon is Font Awesome. */
       const mark = (player, { crown, poop }) => (player === crown ? '👑' : player === poop ? '💩' : undefined);
-      const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="primary" ...${props} />`;
+      /** A hint that shows the moment the pointer is over a control. Every control has one. */
+      const tip = (text, control, key) => html`<${Tooltip} key=${key} content=${text} delay=${0}>${control}<//>`;
+      const button = (label, icon, props) => tip(label, html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="primary" ...${props} />`);
       // A button that only opens another page is gray. A button that does something is blue.
       const link = (label, icon, href, props) => button(label, icon, { variant: 'secondary', href, target: '_blank', rel: 'noopener', ...props });
 
@@ -345,19 +348,15 @@
         const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
         const player = (name, size, text = name) =>
           canEdit
-            ? html`
-                <${ToggleButton} key=${name} label=${name} size=${size} isPressed=${picked === name} onPressedChange=${() => tap(name)}>
-                  ${text}
-                <//>
-              `
+            ? tip(
+                picked && picked !== name ? `Swap ${picked} and ${name}` : `Pick ${name} to swap`,
+                html`<${ToggleButton} label=${name} size=${size} isPressed=${picked === name} onPressedChange=${() => tap(name)}>${text}<//>`,
+                name,
+              )
             : html`<span key=${name}>${text}</span>`;
         // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
         const team = (side, i, first = i === 0, padding = 2) => {
-          const trophy =
-            canEdit &&
-            html`
-              <${IconButton} label=${`${side.join(' + ')} won`} icon=${fa('trophy')} variant="primary" size="lg" onClick=${() => (setPicked(null), onWin(i))} />
-            `;
+          const trophy = canEdit && button(`${side.join(' + ')} won`, 'trophy', { size: 'lg', onClick: () => (setPicked(null), onWin(i)) });
           return html`
             <${HStack} key=${i} gap=${1} vAlign="center" padding=${padding}>
               ${first && trophy}
@@ -420,7 +419,7 @@
                     onClick: () => state !== label && (setPicked(null), onState(name, label)),
                   }));
                   const box = (trigger) => html`<button type="button" aria-label=${`${name}: ${state}`} ...${trigger}>${card}</button>`;
-                  return html`<${DropdownMenu} key=${name} renderTrigger=${box} items=${items} menuWidth=${150} />`;
+                  return tip(`${name} is ${state.toLowerCase()}. Tap to change.`, html`<${DropdownMenu} renderTrigger=${box} items=${items} menuWidth=${150} />`, name);
                 })}
               <//>
             `}
@@ -466,7 +465,7 @@
         if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        const arrow = (label, icon, by) => button(label, icon, { size: 'sm', isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
+        const arrow = (label, icon, by) => button(label, icon, { variant: 'secondary', size: 'sm', isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
         // The arrows stay put while stepping: the middle is as wide as the longest place needs, and narrower only on a small screen.
         const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
         const width = `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
@@ -476,12 +475,12 @@
             <${HStack} gap=${1} vAlign="center" hAlign="center" width=${width} isScrollable>
               ${fa('utensils')}
               <${Text} textWrap="nowrap">
-                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
+                ${tip(`Open ${place.name} on Google Maps`, html`<${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>`)}
               <//>
               <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             <//>
             ${arrow('Next restaurant', 'chevron-right', 1)}
-            ${canEdit && link('Edit restaurants on the sheet', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`, { size: 'sm' })}
+            ${canEdit && link('Edit Restaurants', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`, { size: 'sm' })}
           <//>
         `;
       }
@@ -553,14 +552,18 @@
         const rate = (r, game) => (r[game].played ? r[game].wins / r[game].played : null);
         const value = (r) => (sort.key === 'score' ? r.score : rate(r, sort.key));
         const sorted = orderBy(rows, [(r) => value(r) == null, value], ['asc', sort.down ? 'desc' : 'asc']);
-        const head = (key, label) => html`
+        const head = (key, label) =>
+          tip(
+            `Sort by ${label}`,
+            html`
           <${Link} label=${`Sort by ${label}`} color="secondary" type="supporting" onClick=${() => setSort({ key, down: sort.key !== key || !sort.down })}>
             <${HStack} gap=${0.5} vAlign="center" hAlign="end" wrap="wrap">
               <${Text} type="supporting" color="secondary" textWrap="nowrap">${label}<//>
               ${sort.key === key && fa(sort.down ? 'arrow-down' : 'arrow-up')}
             <//>
           <//>
-        `;
+        `,
+          );
         const player = (r) => html`
           <${HStack} gap=${0.5} vAlign="center">
             <${Text} weight="bold" textWrap="nowrap">${r.player}<//>
@@ -592,7 +595,7 @@
               <${HStack} hAlign="end" style=${{ ...shade(ranked(r.score, scores)), marginInline: -6 }}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
             ` },
         ];
-        const arrow = (label, icon, isDisabled, to) => button(label, icon, { size: 'sm', isDisabled, onClick: () => setBack(to) });
+        const arrow = (label, icon, isDisabled, to) => button(label, icon, { variant: 'secondary', size: 'sm', isDisabled, onClick: () => setBack(to) });
         const count = (n, one) => `${n} ${one}${n === 1 ? '' : one === 'match' ? 'es' : 's'}`;
         return html`
           <${VStack} gap=${2}>
@@ -622,7 +625,7 @@
             />
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
-              <${IconButton} label="How scoring works" icon=${fa('circle-info')} variant="secondary" size="sm" onClick=${onInfo} />
+              ${button('How scoring works', 'circle-info', { variant: 'secondary', size: 'sm', onClick: onInfo })}
             <//>
             ${dates.map(
               (date) => html`
@@ -777,7 +780,7 @@
               <${HStack} gap=${1} vAlign="center" hAlign="between">
                 <${Heading} level=${1}>Racquetball Tracker<//>
                 <${HStack} gap=${1}>
-                  ${link('The sheet', 'table', SHEET)}
+                  ${link('Google Sheet', 'table', SHEET)}
                   ${link('WhatsApp group', ['whatsapp', 'brands'], CHAT)}
                   ${link('This version on GitHub', ['github', 'brands'], /^[0-9a-f]{40}$/.test(COMMIT) ? `${REPO}/commit/${COMMIT}` : REPO)}
                 <//>
