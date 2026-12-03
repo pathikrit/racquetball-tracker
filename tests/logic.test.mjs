@@ -74,7 +74,19 @@ test('dinner rotates Mexican, Lulu, Bukhara, then the Korean BBQ places', () => 
   assert.ok(merged.find((r) => r.name === 'The Kalbi').url.startsWith('https://'));
   assert.equal(L.openRestaurants(saved, ['Doug', 'Nate']).some((r) => r.name === 'Old Bukhara'), false);
   assert.equal(L.openRestaurants(saved, ['Rick']).some((r) => r.name === 'Old Bukhara'), true);
-  assert.equal(merged.some((r) => r.name === 'ReBar'), false);
+  assert.equal(merged.find((r) => r.name === 'ReBar').cuisine, 'American');
+  assert.equal(L.openRestaurants(saved, ['Rick', 'Nate']).some((r) => r.name === 'ReBar'), false);
+  assert.equal(L.openRestaurants(saved, ['Rick', 'Doug']).some((r) => r.name === 'ReBar'), true);
+  const noNate = Object.fromEntries(days.map((d) => [d, ['Rick', 'Leo', 'Linh', 'Doug']]));
+  assert.deepEqual(
+    days.slice(0, 5).map((d) => L.restaurantFor(d, [], days, noNate)),
+    ['Viva Margarita', 'Lulu', 'Obaltan', 'ReBar', 'Viva Margarita'],
+    'ReBar follows the barbecue step when Nate is out',
+  );
+  assert.deepEqual(
+    days.slice(0, 5).map((d) => L.restaurantFor(d, [], days, absent)),
+    ['Viva Margarita', 'Lulu', 'Old Bukhara', 'Obaltan', 'ReBar'],
+  );
   const noLulu = L.withoutRestaurant(merged, 'Lulu');
   assert.equal(L.restaurantFor('2026-01-02', noLulu, days, present), 'Obaltan');
   assert.ok(L.googleMapsUrl(viva).includes('google.com/maps'));

@@ -75,9 +75,9 @@ function placeFields(raw) {
 }
 
 /**
- * The dinner rotation. ReBar's kitchen closes at 10pm Wednesday and 10:30pm Thursday,
- * so it is not in the list. Cast Iron Pot is the Fairview shop, open until midnight
+ * The dinner rotation. Cast Iron Pot is the Fairview shop, open until midnight
  * Sunday through Thursday. Old Bukhara's site posts 11am–2am without a day-by-day table.
+ * ReBar's bar is open until 1am. Its kitchen closes at 10pm Wednesday and 10:30pm Thursday.
  */
 export const PLACE_CATALOG = [
   { name: 'Viva Margarita', cuisine: 'Mexican', slot: 'mexican', address: '774 Main St, Hackensack, NJ 07601' },
@@ -110,9 +110,20 @@ export const PLACE_CATALOG = [
     address: '356 Bergen Blvd, Fairview, NJ 07650',
     url: 'https://castironpotbbq.com/',
   },
+  {
+    name: 'ReBar',
+    cuisine: 'American',
+    slot: 'rebar',
+    address: '132 Essex St, Lodi, NJ 07644',
+    url: 'https://www.rebarkitchen.com/',
+  },
 ];
 
-const SLOT_ORDER = ['mexican', 'lulu', 'bukhara', 'kbbq'];
+const SLOT_ORDER = ['mexican', 'lulu', 'bukhara', 'kbbq', 'rebar'];
+
+/** A slot listed here is used only on a day when every one of these players is absent. */
+const SLOT_NEEDS_ABSENT = { bukhara: ['Doug', 'Nate'], rebar: ['Nate'] };
+const slotOpen = (slot, present) => !SLOT_NEEDS_ABSENT[slot] || missingAll(present, SLOT_NEEDS_ABSENT[slot]);
 
 /** Trimmed restaurant names, first spelling kept, later case-duplicates dropped.
     A removed place stays in the list so its details can come back. */
@@ -344,16 +355,18 @@ function missingAll(present, names) {
   return names.every((n) => !here.has(n.toLocaleLowerCase()));
 }
 
-/** Places still on the list. Old Bukhara is included only when Doug and Nate are both absent. */
+/** Places still on the list. Old Bukhara is included only when Doug and Nate are both absent,
+    and ReBar only when Nate is. */
 export function openRestaurants(list, present) {
-  return withBuiltinRestaurants(list).filter((r) => !r.removed && (r.slot !== 'bukhara' || missingAll(present, ['Doug', 'Nate'])));
+  return withBuiltinRestaurants(list).filter((r) => !r.removed && slotOpen(r.slot, present));
 }
 
 /**
  * The place for `date`. Game days before it each take one step, and so does `date`.
  * A day with no games is not a step for the days after it.
  * The steps are Mexican, Lulu, Old Bukhara when Doug and Nate are both absent,
- * then one Korean BBQ place. The barbecue places rotate each time that step is used.
+ * one Korean BBQ place, then ReBar when Nate is absent. The barbecue places rotate
+ * each time that step is used.
  * `presentByDate` maps a day to the names who are there. A day with no entry keeps
  * the conditional place out.
  */
@@ -374,7 +387,7 @@ export function restaurantFor(date, list, gameDays = [], presentByDate = {}) {
       slotAt += 1;
       const places = entries.filter((r) => r.slot === slot);
       if (!places.length) continue;
-      if (slot === 'bukhara' && !missingAll(present, ['Doug', 'Nate'])) continue;
+      if (!slotOpen(slot, present)) continue;
       if (slot === 'kbbq') {
         chosen = places[kbbqAt % places.length].name;
         kbbqAt += 1;
