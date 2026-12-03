@@ -162,12 +162,14 @@
       const ZONE = 'America/New_York';
       const TABS = ['Players', 'Matches', 'Scoring', 'Restaurants'];
       const MAX_ON_COURT = 4;
+      const GOLD = '#f2b10c'; // The trophy.
       // What a player can be today, and the color of their box.
       const STATES = { Present: 'blue', Resting: 'orange', Absent: 'gray' };
 
       const html = htm.bind(createElement);
       // Every icon is Font Awesome duotone, except a brand's logo, which has one style.
-      const fa = (name, kind = 'duotone fa-solid') => html`<i className=${`fa-${kind} fa-${name}`} aria-hidden="true" />`;
+      // `color` is for the one icon with a color of its own, the gold trophy.
+      const fa = (name, kind = 'duotone fa-solid', color) => html`<i className=${`fa-${kind} fa-${name}`} style=${color && { color }} aria-hidden="true" />`;
 
       // ---- The sheet ----
 
@@ -356,7 +358,7 @@
             : html`<span key=${name}>${text}</span>`;
         // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
         const team = (side, i, first = i === 0, padding = 2) => {
-          const trophy = canEdit && button(`${side.join(' + ')} won`, 'trophy', { size: 'lg', onClick: () => (setPicked(null), onWin(i)) });
+          const trophy = canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: 'lg', onClick: () => (setPicked(null), onWin(i)) });
           return html`
             <${HStack} key=${i} gap=${1} vAlign="center" padding=${padding}>
               ${first && trophy}
