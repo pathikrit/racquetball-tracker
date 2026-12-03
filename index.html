@@ -424,7 +424,7 @@
                 })}
               <//>
             `}
-            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">Out:<//><${Text}>${bench.join(', ')}<//><//>`}
+            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">${fa('person-walking-arrow-right')} Out:<//><${Text}>${bench.join(', ')}<//><//>`}
             <${Card} variant="green" padding=${0}>
               <${Floor}>
                 ${sides.length < 2
