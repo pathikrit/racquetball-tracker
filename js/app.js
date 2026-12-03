@@ -472,7 +472,8 @@ function dayGroup(day) {
 let mealShift = 0;
 let mealShiftDate = '';
 
-/** Names at the session that day: anyone who played, sat out, or is checked in. */
+/** Names at the session that day: anyone who played, sat out, or is checked in.
+    null when nobody is known yet, so a place that depends on who is out stays off the list. */
 function playersThere(date) {
   const state = S.getState();
   const names = new Set();
@@ -486,7 +487,7 @@ function playersThere(date) {
   if (date === L.localDate() || state.live?.day === date) {
     for (const p of state.live?.present || []) names.add(p);
   }
-  return [...names];
+  return names.size ? [...names] : null;
 }
 
 function attendanceMap() {
