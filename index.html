@@ -622,7 +622,7 @@
             />
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
-              <${IconButton} label="How scoring works" icon=${fa('circle-info')} variant="primary" size="sm" onClick=${onInfo} />
+              <${IconButton} label="How scoring works" icon=${fa('circle-info')} variant="secondary" size="sm" onClick=${onInfo} />
             <//>
             ${dates.map(
               (date) => html`
