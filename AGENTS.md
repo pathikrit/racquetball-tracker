@@ -70,7 +70,7 @@ The owner wants the page to keep this layout, top to bottom:
 3. The court: a green card with a side at each end, big names, and a trophy at the outer edge of each side. A trophy records that side's win. A red line separates the two sides, and a shiny ball rallies between them, bouncing off the walls and cycling through green, blue, purple, pink, red, and black. With three sides the names stack on the left and the line and ball are on the open floor to the right. The ball stands still for someone who asks for reduced motion.
 4. The Out row: who is sitting, and the hint to tap names to swap.
 5. The players: each name checks that player in or out, and the cup beside it sits them out or brings them back.
-6. Dinner: arrows close around the place's name, with the cuisine in dim parentheses, and a pencil that opens the `Restaurants` tab.
+6. Dinner: arrows close around the place's name, with the cuisine in dim parentheses, and a pencil that opens the `Restaurants` tab. Under it, a dim line with a clock and today's opening hours, such as `Today: 11:30 AM – 10:00 PM`.
 7. All / Year / Month, then the stats table. A cell is wins/played with the percent in dim parentheses, such as `12/14 (86%)`. The percent drops under the record when the column is narrow.
 8. The count of days and matches with the scoring note button, then one collapsible card for each day, newest first. A card lists the day's scores, and when open, its matches with buttons to change the winner and to delete.
 
@@ -84,6 +84,7 @@ A score is a badge: green for a gain, red for a loss, yellow for zero. In read-o
 - **Days.** The arrows move between days that have results. A win is recorded on the day being shown, with the current Eastern time when that day is today.
 - **Undo and redo** keep earlier copies of the `Players` and `Matches` rows in memory on that phone. A change from another phone clears them.
 - **Dinner.** Each game day takes the next cuisine in tab order, and places that share a cuisine take turns. A preference of `-Doug, -Nate` makes a place an option only when both are out, and until someone is checked in such a place is not an option. A cuisine with no open place is skipped. The arrows step through the open places without saving anything.
+- **Hours.** Today's hours for the place shown come from Google Places (Place Details, `regularOpeningHours`), looked up by the place ID with the browser key `MAPS_KEY`. Each place is asked once per page load and nothing is stored. Google accepts that key only from `https://vtlinh.github.io`, so on a local page the request is refused with a 403 and the hours line is not shown. The line is also not shown for a row without a place ID.
 - **Read-only.** The eye button turns off changes on that phone, and asks before turning them back on. It is kept in `localStorage`.
 
 ## Publishing

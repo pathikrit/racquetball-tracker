@@ -147,6 +147,8 @@
       const API = new URLSearchParams(location.search).get('api') ?? API_URL;
       const SHEET = 'https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48';
       const RESTAURANTS_GID = 516044777; // The Restaurants tab, for the edit button.
+      // Browser key for restaurant hours from Google Places. Limited to https://vtlinh.github.io, so hours show only on the published page.
+      const MAPS_KEY = 'AIzaSyCF5tEYtUNs_9D-Tse0i_e-DF2r27X5Jv8';
       const REPO = 'https://github.com/vtlinh/racquetball-tracker';
       const CHAT = 'https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t';
       const COMMIT = '__GIT_SHA__'; // `npm run site` writes the commit here.
@@ -404,27 +406,47 @@
         `;
       }
 
+      /** A place's usual hours, one line for each weekday as Google words it: 'Thursday: 11:30 AM – 10:00 PM'. */
+      const hours = async ([, id]) => {
+        const fields = 'regularOpeningHours.weekdayDescriptions';
+        const res = await fetch(`https://places.googleapis.com/v1/places/${id}?fields=${fields}&languageCode=en&key=${MAPS_KEY}`);
+        if (!res.ok) throw new Error(`Google Places answered ${res.status}`);
+        return (await res.json()).regularOpeningHours?.weekdayDescriptions ?? [];
+      };
+
       function Dinner({ places, days, canEdit }) {
         const [shift, setShift] = useState(0);
         const open = places.filter((p) => isOpen(p, days.at(-1)));
         const first = open.indexOf(dinner(places, days));
-        if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
         const place = open[(((first + shift) % open.length) + open.length) % open.length];
         // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
-        const pinned = /^[\w-]{20,}$/.test(place.where);
+        const pinned = /^[\w-]{20,}$/.test(place?.where);
+        // Asked once for each place shown, and not again until the page is reloaded.
+        const { data: week } = useSWR(first >= 0 && pinned && ['hours', place.where], hours, {
+          revalidateIfStale: false,
+          revalidateOnFocus: false,
+          revalidateOnReconnect: false,
+          shouldRetryOnError: false,
+        });
+        if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
+        const weekday = DateTime.now().setZone(ZONE).setLocale('en').weekdayLong;
+        const today = week?.find((line) => line.startsWith(weekday))?.split(': ')[1];
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const arrow = (label, icon, by) => button(label, icon, { isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
         return html`
-          <${HStack} gap=${2} vAlign="center" hAlign="center">
-            ${arrow('Previous restaurant', 'chevron-left', -1)}
-            <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
-              ${fa('utensils')}
-              <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
-              <${Text} color="secondary">(${place.cuisine})<//>
+          <${VStack} gap=${1} hAlign="center">
+            <${HStack} gap=${2} vAlign="center" hAlign="center">
+              ${arrow('Previous restaurant', 'chevron-left', -1)}
+              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
+                ${fa('utensils')}
+                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
+                <${Text} color="secondary">(${place.cuisine})<//>
+              <//>
+              ${arrow('Next restaurant', 'chevron-right', 1)}
+              ${canEdit && link('Edit restaurants on the sheet', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`)}
             <//>
-            ${arrow('Next restaurant', 'chevron-right', 1)}
-            ${canEdit && link('Edit restaurants on the sheet', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`)}
+            ${today && html`<${Text} type="supporting" color="secondary">${fa('clock', 'regular')} Today: ${today}<//>`}
           <//>
         `;
       }
