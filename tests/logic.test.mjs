@@ -92,6 +92,14 @@ test('dinner rotates Mexican, Lulu, Bukhara, then the Korean BBQ places', () => 
   assert.ok(L.googleMapsUrl(viva).includes('google.com/maps'));
 });
 
+test('the restaurant arrows wrap around the list', () => {
+  assert.equal(L.cycleIndex(0, 1, 3), 1);
+  assert.equal(L.cycleIndex(2, 1, 3), 0);
+  assert.equal(L.cycleIndex(0, -1, 3), 2);
+  assert.equal(L.cycleIndex(1, -7, 3), 0);
+  assert.equal(L.cycleIndex(0, 1, 0), -1);
+});
+
 test('a removed restaurant leaves the rotation and can come back', () => {
   const list = [{ name: 'Pho' }, { name: 'Pizza' }];
   const removed = L.withoutRestaurant(list, 'pho');

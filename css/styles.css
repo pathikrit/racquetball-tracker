@@ -268,22 +268,16 @@ main {
   width: 16px;
   height: 16px;
 }
-.meal #mealMore {
-  width: auto;
+.meal #prevMeal,
+.meal #nextMeal {
+  width: 34px;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  flex: none;
 }
-.meal-more {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
+.meal:has(#prevMeal:not([hidden])) .meal-text {
+  text-align: center;
 }
-.meal-more .meal-link {
-  font-weight: 500;
+.meal-text.other .ic {
+  color: var(--muted);
 }
 .meal-name .meal-link {
   font-weight: 500;

@@ -454,7 +454,9 @@ function dayGroup(day) {
   </details>`;
 }
 
-let mealsOpen = false;
+/** Steps the arrows have moved from the day's place. A new day starts back on its own place. */
+let mealShift = 0;
+let mealShiftDate = '';
 
 /** Names at the session that day: anyone who played, sat out, or is checked in. */
 function playersThere(date) {
@@ -500,19 +502,19 @@ function renderMeal() {
   const here = playersThere(date);
   const name = L.restaurantFor(date, state.restaurants, S.gameDates(), attendanceMap());
   const places = L.openRestaurants(state.restaurants, here);
-  const place = places.find((r) => r.name === name) || places[0];
-  put($('#mealText'), place ? placeHtml(place, true) : 'No restaurant yet');
-  const others = places.filter((r) => r.name !== place?.name);
-  const more = $('#mealMore');
-  more.hidden = !others.length;
-  more.textContent = mealsOpen ? 'Show less' : 'Show more';
-  more.setAttribute('aria-expanded', String(mealsOpen));
-  const list = $('#mealChoices');
-  list.hidden = !mealsOpen || !others.length;
-  put(
-    list,
-    others.map((r) => `<li>${placeHtml(r, false)}</li>`).join(''),
-  );
+  if (mealShiftDate !== date) {
+    mealShiftDate = date;
+    mealShift = 0;
+  }
+  const picked = Math.max(0, places.findIndex((r) => r.name === name));
+  const at = L.cycleIndex(picked, mealShift, places.length);
+  const place = places[at];
+  const text = $('#mealText');
+  put(text, place ? placeHtml(place, true) : 'No restaurant yet');
+  // The day's own place keeps the bright icon. A place reached with the arrows gets a dim one.
+  text.classList.toggle('other', at !== picked);
+  $('#prevMeal').hidden = places.length < 2;
+  $('#nextMeal').hidden = places.length < 2;
   if ($('#mealDlg').open) renderMealList();
 }
 
@@ -736,10 +738,13 @@ $('#mealDlg').addEventListener('click', (e) => {
   const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   if ((e.target === d && outside) || e.target.closest('[data-close]')) d.close();
 });
-$('#mealMore').onclick = () => {
-  mealsOpen = !mealsOpen;
+const shiftMeal = (n) => {
+  mealShift += n;
   renderMeal();
+  instantTips();
 };
+$('#prevMeal').onclick = () => shiftMeal(-1);
+$('#nextMeal').onclick = () => shiftMeal(1);
 $('#mealList').onclick = (e) => {
   if (readOnly) return;
   const b = e.target.closest('[data-remove-meal]');

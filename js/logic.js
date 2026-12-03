@@ -398,6 +398,12 @@ export function restaurantFor(date, list, gameDays = [], presentByDate = {}) {
   return pick;
 }
 
+/** The position `shift` steps from `start` in a list of `count`, wrapping at both ends. */
+export function cycleIndex(start, shift, count) {
+  if (!(count > 0)) return -1;
+  return (((start + shift) % count) + count) % count;
+}
+
 export function newSession() {
   return { id: uid(), date: localDate(), present: [], seen: [], match: null, history: [] };
 }
