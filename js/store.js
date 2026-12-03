@@ -65,7 +65,7 @@ function loadLocal() {
         pending: s.pending || [],
       };
       Object.assign(v2, fromV1(s.session), { dirty: true, updatedAt: Date.now() });
-      for (const [date, h] of Object.entries(v2.log)) v2.pending = stampOps(v2.pending, date, h);
+      for (const [date, h] of Object.entries(v2.log)) v2.pending = stampOps(v2.pending, date, h, true);
       return v2;
     }
   } catch {}
@@ -114,12 +114,18 @@ export const dayHistory = (date = getViewDate()) => state.log[date] || [];
 // ---- per-day sync ---------------------------------------------------------
 
 /** Replace any queued write for this day with one that mirrors its current results. */
-function stampOps(pending, date, history) {
+function stampOps(pending, date, history, oldScript = !state.restaurantTab) {
   const rest = pending.filter(
     (p) => !(p.session === date && (p.action === 'stamp' || p.action === 'unstamp') && p !== inflight),
   );
   if (!history.length) return [...rest, { action: 'unstamp', session: date }];
-  return [...rest, { action: 'stamp', session: date, matches: L.matchRows(date, history) }];
+  const op = { action: 'stamp', session: date, matches: L.matchRows(date, history) };
+  // A script deployed before the Days tab was dropped still expects that tab's rows.
+  if (oldScript) {
+    const at = new Date().toISOString();
+    op.days = L.dayTotals(date, history).map((r) => [date, date, r.player, r.played, r.wins, r.losses, r.out, at]);
+  }
+  return [...rest, op];
 }
 
 function withDay(log, date, history) {

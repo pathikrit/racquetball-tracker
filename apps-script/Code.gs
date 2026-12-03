@@ -2,8 +2,11 @@
  * Racquetball 2v2 lineup — Google Sheets backend.
  *
  * Install: open the spreadsheet > Extensions > Apps Script, replace Code.gs with this file,
- * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
- * Paste the /exec URL into the app's settings.
+ * then Deploy > Manage deployments > edit the web app > Version: New version > Deploy.
+ * That keeps the /exec URL the app already uses.
+ *
+ * The spreadsheet has five tabs: Players, Matches, Scoring, Restaurants, and State.
+ * Run simplifySheet once from this editor to delete every other tab.
  *
  * GET  -> { ok, state: {updatedAt, data}, roster: [...], matchDates: [...], score: { triples, singles, doubles },
  *          restaurants: [{ name, cuisine, preferences, address }] }
@@ -42,6 +45,24 @@ const SCORE_GAME = {
   '2v2': 'doubles',
 };
 const CHUNK = 45000;
+
+/**
+ * One-time cleanup, run by hand from the script editor. Makes sure the five tabs exist,
+ * moves the point table from Score to Scoring, and deletes every other tab. The app
+ * totals days, months, and years itself, so Days, Monthly, and Yearly are not needed.
+ */
+function simplifySheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(TABS).forEach((name) => tab_(name));
+  const removed = [];
+  ss.getSheets().forEach((sh) => {
+    const name = sh.getName();
+    if (TABS[name]) return;
+    ss.deleteSheet(sh);
+    removed.push(name);
+  });
+  return removed;
+}
 
 function dayKey_(value) {
   if (value instanceof Date) return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');

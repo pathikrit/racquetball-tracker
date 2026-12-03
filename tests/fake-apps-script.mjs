@@ -87,6 +87,7 @@ export function loadAppsScript() {
   return {
     sheets,
     get: () => JSON.parse(ctx.doGet().text),
+    simplify: () => ctx.simplifySheet(),
     post: (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text),
   };
 }

@@ -671,7 +671,7 @@ export function formatTimeET(ms, kind = 'label') {
   return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** Rows for the Days and Matches tabs. A day's rows are keyed by its date (the Session column). */
+/** Rows for the Matches tab. A day's rows are keyed by its date (the Session column). */
 export function matchRows(date, history) {
   return history.map((m, i) => {
     const sides = m.sides.map((t) => t.join('+'));

@@ -1,6 +1,6 @@
 # Racquetball Tracker
 
-An installable web app (PWA) that picks fair, random lineups for 2v2 racquetball. It records results and keeps daily, monthly and yearly stats in a Google Sheet.
+An installable web app (PWA) that picks fair, random lineups for 2v2 racquetball. It records results in a Google Sheet and totals the daily, monthly and yearly stats from them.
 
 **App:** https://vtlinh.github.io/racquetball-tracker/
 **Sheet:** [2v2 Lineup Stats](https://docs.google.com/spreadsheets/d/109RhqZoesws9rdQiX4wP1U4RWSdd_4pGlFx_hef0e7s/edit)
@@ -19,10 +19,10 @@ An installable web app (PWA) that picks fair, random lineups for 2v2 racquetball
 
 ## Results by day
 
-- Every result is saved under its date as soon as you tap the trophy beside a team. There's no end-of-day step: each day's rows in the sheet are rewritten automatically whenever that day changes.
+- Every result is saved under its date as soon as you tap the trophy beside a team. There's no end-of-day step: each day's match rows in the sheet are rewritten automatically whenever that day changes.
 - The day picker at the top (‹ Today ›) chooses which day new results go to. Today is the Eastern Time date, so an evening game stays on that day. The arrows move between days that already have results, skipping empty ones, and the forward arrow can come back to today when today has no games yet. They stop at the first day with results and do not open a future day. Tap the date to jump to a day from that first result through today, including one with no games yet. A past day is shown in gold.
 - Below the All/Year/Month stats, results are grouped by day, newest day first and newest result first. Only today starts expanded. Opening a day collapses the others, so one day is open at a time. Each result is the time it was recorded, in Eastern Time, as `HH:MM`, the winning side, then `beat` and the other side. When that does not fit, the line breaks at `beat` and the other side moves to the next line together. The score change sits beside each name, green for a gain (`+3` in singles, `+2` in doubles, `+4` in a triple) and orange for a loss (`-3` in singles, `-2` in doubles or a triple). Each day shows every player's score, colored from orange at the lowest to green at the highest. Use ⇄ to change a result's winner and × to delete it.
-- Singles score +3 for the winner and −3 for the loser. Doubles score +2 for each winner and −2 for each loser. A triple scores +4 for the winner and −2 for each of the other two. Sitting out does not change the score. The amounts are on the sheet's `Score` tab. Change a cell and the app uses it the next time it syncs. The info icon beside Score opens a short note. Its first line is the order from the hardest win to the easiest: Triples > Singles > Doubles. Below it is a numbered list of the three games, each name in bold, with the points for a win in green and for a loss in orange, the same colors as the score changes in the results.
+- Singles score +3 for the winner and −3 for the loser. Doubles score +2 for each winner and −2 for each loser. A triple scores +4 for the winner and −2 for each of the other two. Sitting out does not change the score. The amounts are on the sheet's `Scoring` tab. Change a cell and the app uses it the next time it syncs. The info icon beside Score opens a short note. Its first line is the order from the hardest win to the easiest: Triples > Singles > Doubles. Below it is a numbered list of the three games, each name in bold, with the points for a win in green and for a loss in orange, the same colors as the score changes in the results.
 - 👑 goes to the day's highest score and 💩 to the lowest. A tie for either gets nobody. On the player row the mark sits above that player's name. In a day's history it sits beside the name. Only a player who played at least one game can receive one.
 
 ## Buttons
@@ -37,7 +37,7 @@ An installable web app (PWA) that picks fair, random lineups for 2v2 racquetball
 | Player name                | Include that player in the lineup, or leave them out.                                                                                                          |
 | Coffee cup (beside a name) | Sit that player out, or bring them back. Several players can sit at once.                                                                                      |
 | All / Year / Month, arrows | Stats for all time, a year, or a month, with that period's results by day. Opens on All, and remembers the last choice on this device. All has no period label and no arrows. Year and month arrows stop at the first period with results and at the current year or month. |
-| Utensils                   | Edit the restaurant list. The line under the court is the place for that game day: the name in bold, then the cuisine in smaller dim type, like the win percents. Tap the name to open it in Google Maps. The arrows on either side step through the other places and wrap around, and a place reached that way has a dim icon. Moving to another day returns to that day's place. The rotation is Viva Margarita, then Lulu, then Old Bukhara only when Doug and Nate are both out, then the next of Obaltan, The Kalbi, and Cast Iron Pot in Fairview, then ReBar only when Nate is out. A day with no games does not take a turn. Removing a place asks first and skips it. The plus button searches within 30 miles of 24 Hour Fitness at 260 Route 4 in Paramus. |
+| Utensils                   | Edit the restaurant list. The line under the court is the place for that game day: the name in bold, then the cuisine in smaller dim type, like the win percents. Tap the name to open it in Google Maps. The arrows on either side step through the other places and wrap around, and a place reached that way has a dim icon. Moving to another day returns to that day's place. The built-in rotation is Viva Margarita, then Lulu, then Old Bukhara only when Doug and Nate are both out, then the next of Obaltan, The Kalbi, and Cast Iron Pot in Fairview, then ReBar only when Nate is out. A day with no games does not take a turn. Removing a place asks first and deletes its row. The list is the sheet's `Restaurants` tab, where the cuisine, the order, and who has to be out for a place can be edited. The plus button searches within 30 miles of 24 Hour Fitness at 260 Route 4 in Paramus. |
 | WhatsApp                   | Opens the group chat.                                                                                                                                          |
 | GitHub                     | Opens the commit the published site was built from. A local copy opens this repository.                                                                        |
 | Read only                  | Hides the edit buttons, the Out row, and the player names, and ignores writes: wins, swaps, sit-outs, check-ins, shuffles, undo, redo, result edits, and the restaurant list. Tap it again and choose Yes to exit read-only mode. The choice is remembered on this device. |
@@ -48,14 +48,15 @@ Each day in the results shows the score. The stats table has Singles, Doubles, T
 
 ## Google Sheet storage
 
-The sheet has these tabs (set up already):
+The sheet is the database, and it has five tabs. The app does every calculation itself: day, month, and year totals, win percents, scores, and the dinner rotation all come from these rows.
 
-- `Days`: one row per player per day (played, wins, losses, sat out), keyed by date.
-- `Matches`: every match, keyed by date. The Time column is Eastern Time (24-hour).
-- `Monthly` and `Yearly`: per-player summaries built with `QUERY` formulas over `Days`.
-- `Players`: the roster.
-- `Score`: points for one player. The columns are Game, Each winner, and Each loser. The rows are `triples`, `singles`, and `doubles`. The winners and losers on a court sum to zero. The app reads this tab.
+- `Players`: the roster, one name per row.
+- `Matches`: the log of every match, keyed by date. The Time column is Eastern Time (24-hour).
+- `Scoring`: points for one player. The columns are Game, Each winner, and Each loser. The rows are `triples`, `singles`, and `doubles`. The winners and losers on a court sum to zero. The app reads this tab.
+- `Restaurants`: the dinner list. The columns are Name, Cuisine, Preferences, and Address. The row order is the rotation, and places that share a cuisine take turns on one step. A preference of `Without Doug, Nate` keeps a place out unless every player it names is missing. Any other text there is a note. Address is what Google Maps opens with the name. Edit, reorder, add, or delete rows here, and the app follows on its next sync. An empty tab is filled with the built-in list.
 - `State`: all results by day, the live lineup, and the undo and redo history (managed by the app). This is how several phones share the same session.
+
+After changing [`apps-script/Code.gs`](apps-script/Code.gs), paste it into the sheet's Apps Script editor and deploy a new version of the existing web app, so the URL stays the same. Run `simplifySheet` once from that editor to rename `Score` to `Scoring`, create `Restaurants`, and delete every other tab (`Days`, `Monthly`, `Yearly`). Until the script is redeployed the app keeps working: it reads `Score`, still sends the day rows that script expects, and keeps restaurant edits on the phone that made them.
 
 Google doesn't allow anonymous writes to a sheet through its API, even when the sheet is world-editable. The app talks to an Apps Script web app bound to the sheet ([`apps-script/Code.gs`](apps-script/Code.gs)). Its URL is fixed in [`js/config.js`](js/config.js).
 

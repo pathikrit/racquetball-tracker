@@ -1,4 +1,4 @@
-const CACHE = 'lineup-v72';
+const CACHE = 'lineup-v73';
 const SHELL = [
   './',
   'index.html',

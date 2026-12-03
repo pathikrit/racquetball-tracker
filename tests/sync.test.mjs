@@ -494,3 +494,20 @@ test('a script from before the Restaurants tab leaves the list on the phone', as
   }
   assert.equal(rows('Restaurants').length, before);
 });
+
+test('the cleanup leaves the five tabs and keeps their rows', () => {
+  const old = loadAppsScript();
+  old.post({ action: 'stamp', session: '2026-08-01', matches: L.matchRows('2026-08-01', [doubles(1)]) });
+  old.get();
+  const ss = old.sheets;
+  ss.get('Scoring').getRange(2, 2).setValue(7);
+  ss.get('Scoring').setName('Score');
+  for (const name of ['Days', 'Monthly', 'Yearly', 'Scratch']) {
+    ss.set(name, Object.assign(Object.create(Object.getPrototypeOf(ss.get('Matches'))), { name, data: [['x']], maxRows: 10 }));
+  }
+  assert.deepEqual([...old.simplify()].sort(), ['Days', 'Monthly', 'Scratch', 'Yearly']);
+  assert.deepEqual([...ss.keys()].sort(), ['Matches', 'Players', 'Restaurants', 'Scoring', 'State']);
+  const after = old.get();
+  assert.equal(after.score.triples.win, 7, 'the point table keeps its numbers under the new name');
+  assert.deepEqual(after.matchDates, ['2026-08-01']);
+});
