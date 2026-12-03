@@ -412,7 +412,7 @@
                       <${Card} variant=${STATES[state]} padding=${1} width=${width}>
                         <${HStack} gap=${1} vAlign="center" hAlign="center">
                           ${fa(icons[state])}
-                          <${Text} size="sm" weight="medium" textWrap="nowrap" color=${state === 'Absent' ? 'disabled' : 'primary'}>
+                          <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
                             ${state === 'Resting' ? html`<em>${text}</em>` : text}
                           <//>
                         <//>
