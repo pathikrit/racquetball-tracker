@@ -124,7 +124,7 @@
       import Papa from 'papaparse';
       import { DateTime } from 'luxon';
       import { motion, useReducedMotion } from 'motion/react';
-      import { countBy, findLastIndex, maxBy, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
+      import { countBy, findLastIndex, groupBy, maxBy, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
       import { Theme } from '@astryxdesign/core/theme';
       import { neutralTheme } from '@astryxdesign/theme-neutral/built';
       import { AlertDialog } from '@astryxdesign/core/AlertDialog';
@@ -141,6 +141,7 @@
       import { Link } from '@astryxdesign/core/Link';
       import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
       import { Spinner } from '@astryxdesign/core/Spinner';
+      import { StackItem } from '@astryxdesign/core/Stack';
       import { proportional, Table } from '@astryxdesign/core/Table';
       import { Text } from '@astryxdesign/core/Text';
       import { useToast } from '@astryxdesign/core/Toast';
@@ -201,38 +202,46 @@
       // ---- The lineup ----
 
       const teamKey = (team) => [...team].sort().join('+');
-      const matchupKey = (sides) => sides.map(teamKey).sort().join(' v ');
-      /** The pair that won the last doubles match. They are not teamed up again right away. */
-      const lastWinners = (history) => {
-        const last = history.at(-1);
-        return last?.game === 'Doubles' ? teamKey(last.sides[last.win]) : null;
-      };
 
-      /** Sides for the players on court. Four play doubles, in the pairing used least today. */
-      const split = (court, history, avoid) => {
+      /**
+       * Sides for the players on court. Two play singles and three play triples. Four play doubles in
+       * the pairing used least today, and never as a team in `not` or as the pair that just won.
+       */
+      const split = (court, history, not = []) => {
         if (court.length !== 4) return court.map((p) => [p]);
         const [a, b, c, d] = shuffle(court);
-        const doubles = history.filter((m) => m.game === 'Doubles');
-        const pairs = countBy(doubles.flatMap((m) => m.sides.map(teamKey)));
-        const matchups = countBy(doubles, (m) => matchupKey(m.sides));
-        const options = [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]]
-          .filter((sides) => !sides.some((team) => teamKey(team) === lastWinners(history)));
-        const fresh = options.filter((sides) => matchupKey(sides) !== avoid);
-        const used = (sides) => sumBy(sides, (team) => pairs[teamKey(team)] || 0) + 0.1 * (matchups[matchupKey(sides)] || 0);
-        return minBy(fresh.length ? fresh : options, used);
+        const last = history.at(-1);
+        const banned = [...not, last?.game === 'Doubles' && teamKey(last.sides[last.win])];
+        const pairs = countBy(history.filter((m) => m.game === 'Doubles').flatMap((m) => m.sides.map(teamKey)));
+        return minBy(
+          [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].filter((sides) => !sides.some((team) => banned.includes(teamKey(team)))),
+          (sides) => sumBy(sides, (team) => pairs[teamKey(team)] || 0),
+        );
       };
 
       /**
-       * Who plays next. Past four players, the last match's losers sit first and its winners last,
-       * then whoever played most today.
+       * The lineup for the players who are `here`: who plays, in which sides, and who waits. Every
+       * change to the lineup goes through this, so one order decides who gets a place:
+       *
+       * 1. Whoever is on the court now, in `sides`. A game in progress is not disturbed.
+       * 2. `first`: a player being swapped in, or one who just arrived.
+       * 3. The winners of the last match, then whoever did not play it, then its losers.
+       * 4. Whoever has played least today.
+       *
+       * The first four play and the rest wait. `out` wait whatever the order says. While the number
+       * on the court stays the same, each newcomer takes the place of someone who left. When it
+       * changes, the court is split again. After a win `sides` is left out, so 3 and 4 decide.
        */
-      const plan = (here, history) => {
+      const plan = (here, history, { sides = [], first = [], out = [] } = {}) => {
         const last = history.at(-1);
+        const now = sides.flat();
         const played = countBy(history.flatMap((m) => m.sides.flat()));
-        const stays = (p) => (!last ? 1 : last.sides[last.win].includes(p) ? 2 : last.sides.flat().includes(p) ? 0 : 1);
-        const sitFirst = orderBy(shuffle(here), [stays, (p) => -(played[p] || 0)]);
-        const bench = sitFirst.slice(0, Math.max(0, here.length - MAX_ON_COURT));
-        return { sides: split(without(here, ...bench), history), bench };
+        const rotation = (p) => (last?.sides[last.win].includes(p) ? 0 : last?.sides.flat().includes(p) ? 2 : 1);
+        const turn = orderBy(shuffle(without(here, ...out)), [(p) => !now.includes(p), (p) => !first.includes(p), rotation, (p) => played[p] || 0]);
+        const court = turn.slice(0, MAX_ON_COURT);
+        const [left, came] = [without(now, ...court), without(court, ...now)];
+        const seated = court.length === now.length ? sides.map((side) => side.map((p) => came[left.indexOf(p)] ?? p)) : split(court, history);
+        return { sides: seated, bench: [...turn.slice(MAX_ON_COURT), ...out] };
       };
 
       // ---- Dinner ----
@@ -270,19 +279,31 @@
 
       const playersIn = (matches) => uniq(matches.flatMap((m) => m.sides.flat()));
       const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, dd-LLL-yy');
+      /** `1 match`, `5 matches`, `3 days`. */
+      const count = (n, one) => `${n} ${one}${n === 1 ? '' : one === 'match' ? 'es' : 's'}`;
       /** The crown and the poop are the two emoji on the page. Every other icon is Font Awesome. */
       const mark = (player, { crown, poop }) => (player === crown ? '👑' : player === poop ? '💩' : undefined);
       /** A hint that shows the moment the pointer is over a control. Every control has one. */
       const tip = (text, control, key) => html`<${Tooltip} key=${key} content=${text} delay=${0}>${control}<//>`;
       const button = (label, icon, props) => tip(label, html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="primary" ...${props} />`);
+      /**
+       * A menu that opens from `face`, which can be anything. The menu only opens from a real button and
+       * Astryx's own has no colors, so the button around the face is bare.
+       */
+      const menu = (key, label, face, items) => {
+        const trigger = (props) => html`<button type="button" aria-label=${label} ...${props}>${face}</button>`;
+        return html`<${DropdownMenu} key=${key} renderTrigger=${trigger} items=${items} menuWidth=${170} />`;
+      };
       // A button that only opens another page is gray. A button that does something is blue.
       const link = (label, icon, href, props) => button(label, icon, { variant: 'secondary', href, target: '_blank', rel: 'noopener', ...props });
+      // So is a small button that steps through a list.
+      const nav = (label, icon, isDisabled, onClick) => button(label, icon, { variant: 'secondary', size: 'sm', isDisabled, onClick });
 
       /**
        * The tint behind a number: red at 0, yellow at a half, green at 1. Every colored number on the page uses it.
        * Astryx has no color scale, so this is inline style, like the court's floor.
        */
-      const shade = (at) => ({ background: `hsl(${Math.round(120 * at)} 80% 45% / 0.3)`, borderRadius: 6, padding: '2px 6px' });
+      const shade = (at, inTable) => ({ background: `hsl(${Math.round(120 * at)} 80% 45% / 0.3)`, borderRadius: 6, padding: '2px 6px', marginInline: inTable && -6 });
       /** Where a win rate sits when `even`, the rate an even player would have, is the middle. */
       const against = (rate, even) => (rate <= even ? rate / even / 2 : 0.5 + (rate - even) / (1 - even) / 2);
       /** Where a score sits by rank among `scores`: zero is the middle, the best gain is 1 and the worst loss is 0. */
@@ -330,32 +351,21 @@
       }
 
       /** The court, the players sitting out, and the check-in row. */
-      function Lineup({ roster, sides, bench, resting, history, stars, canEdit, onChange, onWin, onState }) {
+      function Lineup({ roster, sides, bench, resting, stars, canEdit, onWin, onState, onSit }) {
         const court = sides.flat();
         const here = [...court, ...bench];
-        // The lineup after a player steps off the court to wait. Whoever has waited longest takes the place.
-        const satOut = (name) => {
-          const [next, ...waiting] = bench;
-          return { sides: split([...without(court, name), ...(next ? [next] : [])], history), bench: [...waiting, name] };
-        };
-        // The lineup after a player on the court trades places with one who is waiting. The court is split again.
-        const swapped = (one, other) => {
-          const swap = (p) => (p === one ? other : p === other ? one : p);
-          return { sides: split(court.map(swap), history), bench: bench.map(swap) };
-        };
         // Every player's box is as wide as the longest name needs.
         const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
         // A name on the court opens a menu: sit out and wait, sit out and rest, or trade places with someone who is waiting.
         const player = (name) => {
-          const text = html`<${Text} size="2xl" weight="bold">${name}<//>`;
-          if (!canEdit) return html`<span key=${name}>${text}</span>`;
-          const items = [
-            { label: 'Sit Out', icon: fa('mobile-screen-button'), onClick: () => onChange(satOut(name)) },
-            { label: 'Sit Out & Rest', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
-            ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onChange(swapped(name, other)) })),
-          ];
-          const trigger = (props) => html`<button type="button" aria-label=${`${name}: sit out or swap`} ...${props}>${text}</button>`;
-          return html`<${DropdownMenu} key=${name} renderTrigger=${trigger} items=${items} menuWidth=${170} />`;
+          const text = html`<${Text} key=${name} size="2xl" weight="bold">${name}<//>`;
+          return !canEdit
+            ? text
+            : menu(name, `${name}: sit out or swap`, text, [
+                { label: 'Sit Out', icon: fa('mobile-screen-button'), onClick: () => onSit(name) },
+                { label: 'Sit Out & Rest', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
+                ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onSit(name, other) })),
+              ]);
         };
         // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
         const team = (side, i, first = i === 0, padding = 2) => {
@@ -386,14 +396,7 @@
                     <//>
                   `}
             <//>
-            ${canEdit &&
-            bench.length > 0 &&
-            html`
-              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
-                <${Text} color="secondary">Out:<//>
-                <${Text}>${bench.join(', ')}<//>
-              <//>
-            `}
+            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">Out:<//><${Text}>${bench.join(', ')}<//><//>`}
             ${canEdit &&
             html`
               <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
@@ -403,7 +406,7 @@
                   const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
                   const text = [name, mark(name, stars)].filter(Boolean).join(' ');
                   const card = html`
-                    <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width}>
+                    <${Card} variant=${STATES[state]} padding=${1.5} width=${width}>
                       <${HStack} gap=${1} vAlign="center" hAlign="center">
                         ${fa(icons[state])}
                         <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
@@ -418,8 +421,7 @@
                     endContent: state === label && fa('check'),
                     onClick: () => state !== label && onState(name, label),
                   }));
-                  const box = (trigger) => html`<button type="button" aria-label=${`${name}: ${state}`} ...${trigger}>${card}</button>`;
-                  return tip(`${name} is ${state.toLowerCase()}. Tap to change.`, html`<${DropdownMenu} renderTrigger=${box} items=${items} menuWidth=${150} />`, name);
+                  return tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(undefined, `${name}: ${state}`, card, items), name);
                 })}
               <//>
             `}
@@ -457,21 +459,17 @@
         const pinned = /^[\w-]{20,}$/.test(place?.where);
         const weekday = DateTime.now().setZone(ZONE).weekday % 7;
         // Asked once for each place shown, and not again until the page is reloaded.
-        const { data: closes } = useSWR(first >= 0 && pinned && ['closing', place.where, weekday], closing, {
-          revalidateIfStale: false,
-          revalidateOnFocus: false,
-          revalidateOnReconnect: false,
-        });
+        const once = { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false };
+        const { data: closes } = useSWR(first >= 0 && pinned && ['closing', place.where, weekday], closing, once);
         if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        const arrow = (label, icon, by) => button(label, icon, { variant: 'secondary', size: 'sm', isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
         // The arrows stay put while stepping: the middle is as wide as the longest place needs, and narrower only on a small screen.
         const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
         const width = `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
         return html`
-          <${HStack} gap=${1} vAlign="center" hAlign="center">
-            ${arrow('Previous restaurant', 'chevron-left', -1)}
+          <${HStack} gap=${1} vAlign="center" maxWidth="100%">
+            ${nav('Previous restaurant', 'chevron-left', open.length < 2, () => setShift(shift - 1))}
             <${HStack} gap=${1} vAlign="center" hAlign="center" width=${width} isScrollable>
               ${fa('utensils')}
               <${Text} textWrap="nowrap">
@@ -479,7 +477,7 @@
               <//>
               <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             <//>
-            ${arrow('Next restaurant', 'chevron-right', 1)}
+            ${nav('Next restaurant', 'chevron-right', open.length < 2, () => setShift(shift + 1))}
             ${canEdit && link('Edit Restaurants', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`, { size: 'sm' })}
           <//>
         `;
@@ -493,7 +491,7 @@
           <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap" width="100%">
             <${HStack} gap=${1} vAlign="center">
               <${Text} weight="bold" textWrap="nowrap">${dayName(date)}<//>
-              <${Text} color="secondary" textWrap="nowrap">${matches.length} ${matches.length === 1 ? 'match' : 'matches'}<//>
+              <${Text} color="secondary" textWrap="nowrap">${count(matches.length, 'match')}<//>
             <//>
             <${HStack} gap=${1} vAlign="center" hAlign="end" wrap="wrap">
               ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
@@ -543,27 +541,27 @@
         const period = unit ? DateTime.fromISO(today).minus({ [unit]: back }) : null;
         const prefix = period?.toFormat(key) ?? '';
         const shown = matches.filter((m) => m.date.startsWith(prefix));
-        const dates = uniq(shown.map((m) => m.date)).sort().reverse();
-        const day = dates.includes(opened) ? opened : null;
-        const rows = standings(day ? shown.filter((m) => m.date === day) : shown, table);
+        const byDate = groupBy(shown, 'date');
+        const dates = Object.keys(byDate).sort().reverse();
+        const day = byDate[opened] ? opened : null;
+        const rows = standings(byDate[day] ?? shown, table);
         const stars = awards(rows);
         const scores = rows.map((r) => r.score);
         // A column sorts by win rate. A player with no games in it stays last in both directions.
         const rate = (r, game) => (r[game].played ? r[game].wins / r[game].played : null);
         const value = (r) => (sort.key === 'score' ? r.score : rate(r, sort.key));
         const sorted = orderBy(rows, [(r) => value(r) == null, value], ['asc', sort.down ? 'desc' : 'asc']);
-        const head = (key, label) =>
-          tip(
-            `Sort by ${label}`,
-            html`
-          <${Link} label=${`Sort by ${label}`} color="secondary" type="supporting" onClick=${() => setSort({ key, down: sort.key !== key || !sort.down })}>
-            <${HStack} gap=${0.5} vAlign="center" hAlign="end" wrap="wrap">
-              <${Text} type="supporting" color="secondary" textWrap="nowrap">${label}<//>
-              ${sort.key === key && fa(sort.down ? 'arrow-down' : 'arrow-up')}
+        const head = (key, label) => {
+          const link = html`
+            <${Link} label=${`Sort by ${label}`} color="secondary" type="supporting" onClick=${() => setSort({ key, down: sort.key !== key || !sort.down })}>
+              <${HStack} gap=${0.5} vAlign="center" hAlign="end" wrap="wrap">
+                <${Text} type="supporting" color="secondary" textWrap="nowrap">${label}<//>
+                ${sort.key === key && fa(sort.down ? 'arrow-down' : 'arrow-up')}
+              <//>
             <//>
-          <//>
-        `,
-          );
+          `;
+          return tip(`Sort by ${label}`, link);
+        };
         const player = (r) => html`
           <${HStack} gap=${0.5} vAlign="center">
             <${Text} weight="bold" textWrap="nowrap">${r.player}<//>
@@ -575,7 +573,7 @@
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${{ ...shade(against(rate(r, game), even(game))), marginInline: -6 }}>
+                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${shade(against(rate(r, game), even(game)), true)}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
@@ -592,11 +590,9 @@
             renderCell: record(game),
           })),
           { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: (r) => html`
-              <${HStack} hAlign="end" style=${{ ...shade(ranked(r.score, scores)), marginInline: -6 }}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
+              <${HStack} hAlign="end" style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
             ` },
         ];
-        const arrow = (label, icon, isDisabled, to) => button(label, icon, { variant: 'secondary', size: 'sm', isDisabled, onClick: () => setBack(to) });
-        const count = (n, one) => `${n} ${one}${n === 1 ? '' : one === 'match' ? 'es' : 's'}`;
         return html`
           <${VStack} gap=${2}>
             <${HStack} gap=${2} vAlign="center" hAlign="between" wrap="wrap">
@@ -606,49 +602,33 @@
                 <${SegmentedControlItem} value="month" label="Month" />
                 ${day && html`<${SegmentedControlItem} value="day" label=${dayName(day)} />`}
               <//>
-              ${period &&
-              !day &&
-              html`
+              ${period && !day && html`
                 <${HStack} gap=${1} vAlign="center">
-                  ${arrow('Previous', 'chevron-left', !(matches[0]?.date.slice(0, prefix.length) < prefix), back + 1)}
+                  ${nav('Previous', 'chevron-left', !(matches[0]?.date.slice(0, prefix.length) < prefix), () => setBack(back + 1))}
                   <${Text} weight="bold">${period.toFormat(label)}<//>
-                  ${arrow('Next', 'chevron-right', !back, back - 1)}
+                  ${nav('Next', 'chevron-right', !back, () => setBack(back - 1))}
                 <//>
               `}
             <//>
-            <${Table}
-              data=${sorted}
-              columns=${columns}
-              idKey="player"
-              density="compact"
-              emptyState=${html`<${Text} color="secondary">No games in this period.<//>`}
-            />
+            <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
               ${button('How scoring works', 'circle-info', { variant: 'secondary', size: 'sm', onClick: onInfo })}
             <//>
             ${dates.map(
               (date) => html`
-                <${Day}
-                  key=${date}
-                  date=${date}
-                  matches=${shown.filter((m) => m.date === date)}
-                  table=${table}
-                  isOpen=${date === day}
-                  onOpenChange=${(isOpen) => setOpened(isOpen ? date : null)}
-                  canEdit=${canEdit}
-                  onWinner=${onWinner}
-                  onDelete=${onDelete}
-                />
+                <${Day} key=${date} date=${date} matches=${byDate[date]} table=${table} canEdit=${canEdit} onWinner=${onWinner} onDelete=${onDelete}
+                  isOpen=${date === day} onOpenChange=${(isOpen) => setOpened(isOpen ? date : null)} />
               `,
             )}
           <//>
         `;
       }
 
+      /** How scoring works, written from the points on the `Scoring` tab: the games it lists, most points first. */
       function ScoreNote({ table, isOpen, onOpenChange }) {
         const shapes = { Triples: [['A'], ['B'], ['C']], Singles: [['A'], ['B']], Doubles: [['A', 'B'], ['C', 'D']] };
-        const games = orderBy(Object.keys(shapes), (game) => -(table[game] ?? 0));
+        const games = orderBy(Object.keys(shapes).filter((game) => game in table), (game) => -table[game]);
         const colors = ['purple', 'blue', 'teal'];
         return html`
           <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
@@ -712,14 +692,13 @@
         // Resting players are here but take no turn until they choose to play again.
         const resting = roster.filter((p) => status[p] === 'Rest');
         const here = [...sides.flat(), ...bench];
-        const gameDays = uniq(matches.map((m) => m.date)).sort();
-        const dayMatches = matches.filter((m) => m.date === today);
+        const byDate = groupBy(matches, 'date');
+        const dayMatches = byDate[today] ?? [];
         // Who was there on each game day. Today it is whoever is present or resting now, so marking someone
         // absent can change the place. An earlier day, or today with nobody marked, is whoever played.
         const around = [...here, ...resting];
-        const attendance = [...gameDays.filter((d) => d < today), today].map((d) =>
-          d === today && around.length ? around : playersIn(matches.filter((m) => m.date === d)),
-        );
+        const earlier = Object.keys(byDate).filter((d) => d < today).sort();
+        const attendance = [...earlier.map((d) => playersIn(byDate[d])), around.length ? around : playersIn(dayMatches)];
 
         const write = async (set) => {
           sync.busy += 1;
@@ -745,34 +724,28 @@
           setSteps({ [from]: steps[from].slice(0, -1), [to]: [...steps[to], snapshot()] });
           write(steps[from].at(-1));
         };
-        const lineupRows = (lineup, rest = resting) =>
-          roster.map((name) => {
-            const side = lineup.sides.findIndex((s) => s.includes(name));
-            const next = side >= 0 ? `Side ${side + 1}` : lineup.bench.includes(name) ? 'Bench' : rest.includes(name) ? 'Rest' : '';
-            return [name, next];
-          });
-        const setLineup = (lineup) => save({ Players: lineupRows(lineup) });
-        const setState = (name, state) => {
-          const playing = without(here, name).concat(state === 'Present' ? name : []);
-          const rest = without(resting, name).concat(state === 'Resting' ? name : []);
-          save({ Players: lineupRows(plan(playing, dayMatches), rest) });
+        // The Players rows for a lineup. Everyone else is resting, if in `rest`, or not here. `more` is saved with them.
+        const setLineup = ({ sides, bench }, rest = resting, more) => {
+          const side = (name) => sides.findIndex((s) => s.includes(name));
+          const status = (name) => (side(name) >= 0 ? `Side ${side(name) + 1}` : bench.includes(name) ? 'Bench' : rest.includes(name) ? 'Rest' : '');
+          save({ ...more, Players: roster.map((name) => [name, status(name)]) });
         };
+        // A change while a game is on keeps the court as it stands wherever it can. See `plan`.
+        const arrange = (playing, options, rest) => setLineup(plan(playing, dayMatches, { sides, ...options }), rest);
+        const setState = (name, state) =>
+          arrange(without(here, name).concat(state === 'Present' ? name : []), { first: [name] }, without(resting, name).concat(state === 'Resting' ? name : []));
+        const sitOut = (name, swapWith) => arrange(here, { out: [name], first: [swapWith] });
+        const reshuffle = () => setLineup({ sides: split(sides.flat(), dayMatches, sides.map(teamKey)), bench });
         const win = (i) => {
           const row = [today, now.toFormat('HH:mm'), ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
           const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= today) + 1, 0, row);
-          save({ Matches, Players: lineupRows(plan(here, parseMatches(Matches).filter((m) => m.date === today))) });
+          setLineup(plan(here, parseMatches(Matches).filter((m) => m.date === today)), resting, { Matches });
         };
         const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
         const remove = (m, description) =>
-          setAsk({
-            title: 'Delete this result?',
-            description,
-            actionLabel: 'Delete',
-            actionVariant: 'destructive',
-            onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }),
-          });
+          setAsk({ title: 'Delete this result?', description, actionLabel: 'Delete', actionVariant: 'destructive', onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }) });
         const lock = (next) => (localStorage.setItem('locked', next ? '1' : '0'), setLocked(next));
-        const readOnly = (next) => (next ? lock(true) : setAsk({ title: 'Exit read-only mode?', actionLabel: 'Yes', onAction: () => lock(false) }));
+        const toggleLock = () => (locked ? setAsk({ title: 'Exit read-only mode?', actionLabel: 'Yes', onAction: () => lock(false) }) : lock(true));
 
         return html`
           <${Center} axis="horizontal" paddingInline=${2} paddingBlock=${3}>
@@ -786,49 +759,23 @@
                 <//>
               <//>
 
-              <${HStack} gap=${1} vAlign="center" hAlign="end">
-                  ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
-                  ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
-                  ${canEdit &&
-                  button('Reshuffle teams', 'shuffle', {
-                    isDisabled: sides.flat().length !== 4,
-                    onClick: () => setLineup({ sides: split(sides.flat(), dayMatches, matchupKey(sides)), bench }),
-                  })}
-                  ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { isDisabled: !API, onClick: () => readOnly(canEdit) })}
+              <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
+                <${StackItem} size="fill">
+                  <${HStack} gap=${1} hAlign="end">
+                    ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
+                    ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
+                    ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: sides.flat().length !== 4, onClick: reshuffle })}
+                    ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { isDisabled: !API, onClick: toggleLock })}
+                  <//>
+                <//>
               <//>
 
-              <${Lineup}
-                roster=${roster}
-                sides=${sides}
-                bench=${bench}
-                resting=${resting}
-                history=${dayMatches}
-                stars=${awards(standings(dayMatches, table))}
-                canEdit=${canEdit}
-                onChange=${setLineup}
-                onWin=${win}
-                onState=${setState}
-              />
-              <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
-              <${Stats}
-                matches=${matches}
-                table=${table}
-                today=${today}
-                canEdit=${canEdit}
-                onInfo=${() => setNote(true)}
-                onWinner=${setWinner}
-                onDelete=${remove}
-              />
+              <${Lineup} roster=${roster} sides=${sides} bench=${bench} resting=${resting} stars=${awards(standings(dayMatches, table))} canEdit=${canEdit} onWin=${win} onState=${setState} onSit=${sitOut} />
+              <${Stats} matches=${matches} table=${table} today=${today} canEdit=${canEdit} onInfo=${() => setNote(true)} onWinner=${setWinner} onDelete=${remove} />
               <${ScoreNote} table=${table} isOpen=${note} onOpenChange=${setNote} />
-              <${AlertDialog}
-                isOpen=${!!ask}
-                onOpenChange=${(isOpen) => isOpen || setAsk(null)}
-                title=${ask?.title ?? ''}
-                description=${ask?.description}
-                actionLabel=${ask?.actionLabel ?? 'OK'}
-                actionVariant=${ask?.actionVariant}
-                onAction=${() => (ask.onAction(), setAsk(null))}
-              />
+              <${AlertDialog} isOpen=${!!ask} onOpenChange=${(isOpen) => isOpen || setAsk(null)} title=${ask?.title ?? ''} description=${ask?.description}
+                actionLabel=${ask?.actionLabel ?? 'OK'} actionVariant=${ask?.actionVariant} onAction=${() => (ask.onAction(), setAsk(null))} />
             <//>
           <//>
         `;
