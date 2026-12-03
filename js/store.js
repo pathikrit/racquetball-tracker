@@ -372,19 +372,26 @@ async function foldSheetResults() {
   emit();
 }
 
-const SCORE_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Score`;
+const tabCsvUrl = (tab) => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${tab}`;
+// The tab was called Score before it was renamed. A sheet that has not been renamed yet still answers.
+const SCORE_TABS = ['Scoring', 'Score'];
 
-/** The Score tab is the point table. A failed read leaves the last table in place. */
+/** The Scoring tab is the point table. A failed read leaves the last table in place. */
 async function refreshScore() {
-  try {
-    const res = await fetch(`${SCORE_URL}&t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const score = L.scoreFromCsv(await res.text());
-    if (!score || JSON.stringify(score) === JSON.stringify(state.score)) return;
-    state = { ...state, score };
-    persist();
-    emit();
-  } catch {}
+  for (const tab of SCORE_TABS) {
+    try {
+      const res = await fetch(`${tabCsvUrl(tab)}&t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      // Asking for a tab that does not exist returns another tab, which does not parse as a point table.
+      const score = L.scoreFromCsv(await res.text());
+      if (!score) continue;
+      if (JSON.stringify(score) === JSON.stringify(state.score)) return;
+      state = { ...state, score };
+      persist();
+      emit();
+      return;
+    } catch {}
+  }
 }
 
 function adoptRemote(remote) {

@@ -1,4 +1,4 @@
-// Point values live on the sheet's Score tab (Game, Each winner, Each loser). The app reads that tab.
+// Point values live on the sheet's Scoring tab (Game, Each winner, Each loser). The app reads that tab.
 
 // Browser key for restaurant search. Limited to https://vtlinh.github.io.
 export const GOOGLE_MAPS_API_KEY = 'AIzaSyCF5tEYtUNs_9D-Tse0i_e-DF2r27X5Jv8';

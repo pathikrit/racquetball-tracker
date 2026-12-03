@@ -19,6 +19,9 @@ class Sheet {
     this.maxRows += n;
   }
   setFrozenRows() {}
+  getName() {
+    return this.name;
+  }
   deleteRows(start, n) {
     this.data.splice(start - 1, n);
   }
@@ -53,9 +56,16 @@ export function loadAppsScript() {
     getSheetByName: (n) => sheets.get(n) || null,
     insertSheet: (n) => {
       const s = new Sheet(n);
+      s.setName = (next) => {
+        sheets.delete(s.name);
+        s.name = next;
+        sheets.set(next, s);
+      };
       sheets.set(n, s);
       return s;
     },
+    getSheets: () => [...sheets.values()],
+    deleteSheet: (s) => sheets.delete(s.name),
   };
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },

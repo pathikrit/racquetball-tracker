@@ -16,11 +16,11 @@
 const TABS = {
   Matches: ['Date', 'Session', 'Match', 'Mode', 'Side1', 'Side2', 'Side3', 'Winner', 'SatOut', 'Time'],
   Players: ['Name'],
-  Score: ['Game', 'Each winner', 'Each loser'],
+  Scoring: ['Game', 'Each winner', 'Each loser'],
   State: [0, 'Live session JSON (A1 = updated-at ms, A2:A = JSON chunks). Managed by the app, do not edit.'],
 };
 
-// Written only when the Score tab has no rows yet. After that, the tab is what the app reads.
+// Written only when the Scoring tab has no rows yet. After that, the tab is what the app reads.
 const SCORE_SEED = [
   ['triples', 4, -2],
   ['singles', 3, -3],
@@ -148,6 +148,11 @@ function out_(obj) {
 function tab_(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
+  // The point table used to be the Score tab. Keep its values under the new name.
+  if (!sh && name === 'Scoring' && ss.getSheetByName('Score')) {
+    sh = ss.getSheetByName('Score');
+    sh.setName('Scoring');
+  }
   if (!sh) {
     sh = ss.insertSheet(name);
     const head = TABS[name];
@@ -164,10 +169,10 @@ function scoreNum_(value) {
 }
 
 function readScore_() {
-  const sh = tab_('Score');
+  const sh = tab_('Scoring');
   if (sh.getLastRow() < 2) sh.getRange(2, 1, SCORE_SEED.length, 3).setValues(SCORE_SEED);
   const score = {};
-  rows_('Score').forEach((r) => {
+  rows_('Scoring').forEach((r) => {
     const game =
       SCORE_GAME[
         String(r[0] || '')

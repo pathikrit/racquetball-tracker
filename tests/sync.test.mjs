@@ -22,8 +22,9 @@ globalThis.location = { search: `?api=${encodeURIComponent(API)}`, pathname: '/'
 globalThis.history = { replaceState() {} };
 globalThis.document = { addEventListener() {}, visibilityState: 'visible' };
 globalThis.addEventListener = () => {};
-const scoreCsv = () => {
-  const sh = backend.sheets.get('Score');
+const tabCsv = (name) => {
+  // Like Google's CSV export, a missing tab answers with the first tab.
+  const sh = backend.sheets.get(name) || [...backend.sheets.values()][0];
   if (!sh || sh.getLastRow() < 2) return '';
   return sh
     .getRange(1, 1, sh.getLastRow(), 3)
@@ -35,7 +36,8 @@ const scoreCsv = () => {
 globalThis.fetch = async (url, opts = {}) => {
   if (!online) throw new TypeError('Failed to fetch');
   const target = String(url);
-  if (target.includes('sheet=Score')) return { ok: true, status: 200, text: async () => scoreCsv() };
+  const tab = target.match(/[?&]sheet=(\w+)/)?.[1];
+  if (tab) return { ok: true, status: 200, text: async () => tabCsv(tab) };
   assert.ok(target.startsWith(API));
   const json = opts.method === 'POST' ? backend.post(JSON.parse(opts.body)) : backend.get();
   return { ok: true, status: 200, json: async () => json };
@@ -344,8 +346,8 @@ test('a stale save still adds a result that is already on the sheet', () => {
   assert.equal(stats.Leo.score, TABLE.triples.loss);
 });
 
-test('the app scores from the Score sheet when the script omits it', async () => {
-  const sh = backend.sheets.get('Score');
+test('the app scores from the Scoring tab when the script omits it', async () => {
+  const sh = backend.sheets.get('Scoring');
   const values = sh.getRange(1, 1, sh.getLastRow(), 3).getValues();
   const row = values.findIndex((r) => String(r[0]).toLowerCase() === 'triples');
   assert.ok(row > 0);
@@ -356,7 +358,7 @@ test('the app scores from the Score sheet when the script omits it', async () =>
   const orig = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
     const res = await orig(url, opts);
-    if (String(url).includes('sheet=Score')) return res;
+    if (String(url).includes('sheet=')) return res;
     const json = await res.json();
     delete json.score;
     return { ok: true, status: 200, json: async () => json };
@@ -407,4 +409,34 @@ test('a script deployed before matchDates still tells the app which days the she
     globalThis.fetch = orig;
   }
   assert.equal(S.dayHistory(date).length, 1, 'the result this phone had not pulled is kept');
+});
+
+test('a Score tab from before the rename becomes Scoring and keeps its numbers', async () => {
+  const old = loadAppsScript();
+  old.get();
+  const sh = old.sheets.get('Scoring');
+  sh.getRange(2, 2).setValue(7);
+  sh.setName('Score');
+  assert.equal(old.sheets.has('Scoring'), false);
+  assert.equal(old.get().score.triples.win, 7);
+  assert.deepEqual([...old.sheets.keys()].filter((n) => n.startsWith('Scor')), ['Scoring']);
+
+  // Until the script is redeployed the tab is still Score, and the page reads it under that name.
+  const sheet = backend.sheets.get('Scoring');
+  sheet.setName('Score');
+  sheet.getRange(3, 2).setValue(9);
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes('sheet=')) return orig(url, opts);
+    return { ok: true, status: 200, json: async () => ({ ok: true, state: { updatedAt: 0, data: null }, roster: [] }) };
+  };
+  try {
+    await S.pull();
+    assert.equal(backend.sheets.has('Scoring'), false);
+    assert.equal(S.getState().score.singles.win, 9);
+  } finally {
+    globalThis.fetch = orig;
+    sheet.getRange(3, 2).setValue(3);
+    sheet.setName('Scoring');
+  }
 });
