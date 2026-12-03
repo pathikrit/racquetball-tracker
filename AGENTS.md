@@ -26,14 +26,14 @@ npm run dev   # browser-sync on http://localhost:3000, reloads when index.html i
 npm run site  # writes _site/index.html with the commit hash filled in
 ```
 
-`npm run dev` opens `/?api=`, which reads the public sheet and cannot change it. Never point a local page at the live script. To try changes to the sheet, deploy the script on a copy of the sheet and open `/?api=<that /exec URL>`.
+`npm run dev` opens `/?api=`, which reads the public sheet and cannot change it. It runs with `--no-ghost-mode`, because browser-sync otherwise repeats one open browser's clicks in every other one. Never point a local page at the live script. To try changes to the sheet, deploy the script on a copy of the sheet and open `/?api=<that /exec URL>`.
 
 ## Rules for the code
 
 - Keep the app in `index.html`. There is no build step, no bundler, and no second source file.
 - Load every library from a CDN at an exact version, such as `19.3.1`. Never a range and never `latest`. The versions are in the `<link>` tags and the import map at the top of `index.html`.
 - Use a library before writing code: Astryx for every component and all layout, Font Awesome for every icon, luxon for dates, lodash for collections, SWR for loading and polling, PapaParse for CSV.
-- No custom CSS: no `<style>` block, no stylesheet, no `style` or `className` for looks. Lay out with Astryx props such as `gap`, `padding`, `hAlign`, and `wrap`. Icons are `<i class="fa-solid fa-...">` through the `fa()` helper. No image or icon files.
+- No custom CSS: no `<style>` block, no stylesheet, no `style` or `className` for looks. Lay out with Astryx props such as `gap`, `padding`, `hAlign`, and `wrap`. Icons are `<i class="fa-solid fa-...">` through the `fa()` helper. The crown and the poop are the only emoji, kept for their colors. No image or icon files.
 - The page is written with `htm` templates, so there is no JSX. Astryx is built for React 19 and loads through `esm.sh`. Look up a component's props with `npx astryx component <Name>` in a scratch folder that has `@astryxdesign/core` and `@astryxdesign/cli` installed.
 - The scoring rules stay in the `<script id="scoring">` block as plain functions with no imports. The tests run that block as it is.
 - Tests cover the scoring rules only. Check anything else in a browser at 360px and 390px wide, in light and dark.
@@ -61,15 +61,30 @@ To install or update it: open the sheet, then Extensions > Apps Script, replace 
 
 Nothing can write to a Google Sheet without signing in, even one shared as "Anyone with the link can edit". That is why the script exists. While `API_URL` is empty the page reads the sheet's public CSV export and every control that changes something is off.
 
+## How the page looks
+
+The owner wants the page to keep this layout, top to bottom:
+
+1. The title, with buttons for the sheet, the WhatsApp group, and the deployed commit on GitHub.
+2. The day with its arrows, then undo, redo (only when there is something to redo), reshuffle, and the read-only eye.
+3. The court: a teal card with a side at each end, two lines between them, big names, and a trophy at the outer edge of each side. A trophy records that side's win.
+4. The Out row: who is sitting, and the hint to tap names to swap.
+5. The players: each name checks that player in or out, and the cup beside it sits them out or brings them back.
+6. Dinner: arrows close around the place's name, with the cuisine in dim parentheses, and a pencil that opens the `Restaurants` tab.
+7. All / Year / Month, then the stats table. A cell is wins/played with the percent in dim parentheses, such as `12/14 (86%)`. The percent drops under the record when the column is narrow.
+8. The count of days and matches with the scoring note button, then one collapsible card for each day, newest first. A card lists the day's scores, and when open, its matches with buttons to change the winner and to delete.
+
+A score is a badge: green for a gain, red for a loss, yellow for zero. In read-only mode the trophies, the Out row, the players row, and every button that changes something are hidden.
+
 ## How the app behaves
 
-- **Scoring.** Each player on the winning side gets the points on the `Scoring` tab. The losers split the same total, so every match sums to zero: a triples winner gets +4 and the two losers −2 each, singles is +3 and −3, doubles is +2 each and −2 each. Standings sort by score. A column of the stats table sorts by win rate, and a player with no games in that column stays last in both directions.
+- **Scoring.** Each player on the winning side gets the points on the `Scoring` tab. The losers split the same total, so every match sums to zero: a triples winner gets +4 and the two losers −2 each, singles is +3 and −3, doubles is +2 each and −2 each. Standings sort by score. A column of the stats table sorts by win rate when its header is tapped, and a player with no games in that column stays last in both directions.
 - **Crown and poop.** The crown is the one highest score and the poop the one lowest. A tie names nobody.
 - **Lineup.** At most four play. With more here, the losers of the last match sit first and its winners last, and within those groups whoever has played most that day sits. Four play doubles in the pairing used least that day, and the pair that just won is not teamed up again right away. Three play triples and two play singles. Tapping two players swaps them, and a swap that would rejoin the last winners is refused.
 - **Days.** The arrows move between days that have results. A win is recorded on the day being shown, with the current Eastern time when that day is today.
 - **Undo and redo** keep earlier copies of the `Players` and `Matches` rows in memory on that phone. A change from another phone clears them.
 - **Dinner.** Each game day takes the next cuisine in tab order, and places that share a cuisine take turns. A preference of `-Doug, -Nate` makes a place an option only when both are out, and until someone is checked in such a place is not an option. A cuisine with no open place is skipped. The arrows step through the open places without saving anything.
-- **Read-only.** The lock button turns off changes on that phone. It is kept in `localStorage`.
+- **Read-only.** The eye button turns off changes on that phone, and asks before turning them back on. It is kept in `localStorage`.
 
 ## Publishing
 
