@@ -451,14 +451,19 @@
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const arrow = (label, icon, by) => button(label, icon, { size: 'sm', isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
         const pen = { size: 'sm', href: `${SHEET}/edit#gid=${RESTAURANTS_GID}`, target: '_blank', rel: 'noopener' };
+        // The arrows stay put while stepping: the middle is as wide as the longest place needs, and narrower only on a small screen.
+        const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
+        const width = `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
         return html`
           <${HStack} gap=${1} vAlign="center" hAlign="center">
             ${arrow('Previous restaurant', 'chevron-left', -1)}
-            ${fa('utensils')}
-            <${Text} textWrap="nowrap">
-              <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
+            <${HStack} gap=${1} vAlign="center" hAlign="center" width=${width} isScrollable>
+              ${fa('utensils')}
+              <${Text} textWrap="nowrap">
+                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
+              <//>
+              <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             <//>
-            <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             ${arrow('Next restaurant', 'chevron-right', 1)}
             ${canEdit && button('Edit restaurants on the sheet', 'pen', pen)}
           <//>
