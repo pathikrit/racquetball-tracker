@@ -1,5 +1,6 @@
 {
   "singleQuote": true,
   "printWidth": 110,
+  "embeddedLanguageFormatting": "off",
   "overrides": [{ "files": "*.gs", "options": { "parser": "babel" } }]
 }
