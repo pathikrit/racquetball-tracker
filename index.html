@@ -385,19 +385,13 @@
                 ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onSit(name, other) })),
               ]);
         };
-        // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
-        const team = (side, i, first = i === 0, padding = 2) => {
-          const trophy = canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: 'lg', onClick: () => onWin(i) });
-          return html`
-            <${HStack} key=${i} gap=${1} vAlign="center" padding=${padding}>
-              ${first && trophy}
-              <${VStack} gap=${0} hAlign="center">
-                ${side.map(player)}
-              <//>
-              ${first || trophy}
-            <//>
-          `;
-        };
+        // A side is one line: its trophy, then its names with a plus between them.
+        const team = (side, i) => html`
+          <${HStack} key=${i} gap=${1} vAlign="center">
+            ${canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: 'lg', onClick: () => onWin(i) })}
+            ${side.flatMap((name, at) => [at > 0 && html`<${Text} key=${at} size="2xl" color="secondary">+<//>`, player(name)])}
+          <//>
+        `;
         const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here above' : 'Nobody is checked in';
         return html`
           <${VStack} gap=${3}>
@@ -434,14 +428,7 @@
               <${Floor}>
                 ${sides.length < 2
                   ? html`<${Center}><${Text} color="secondary">${empty}<//><//>`
-                  : html`
-                      <${HStack} vAlign="stretch" hAlign="between">
-                        ${sides.length === 2
-                          ? team(sides[0], 0)
-                          : html`<${VStack} padding=${2} vAlign="center">${sides.map((side, i) => team(side, i, true, 0))}<//>`}
-                        ${sides.length === 2 && team(sides[1], 1)}
-                      <//>
-                    `}
+                  : html`<${VStack} padding=${2} vAlign="between" hAlign="start">${sides.map(team)}<//>`}
               <//>
             <//>
           <//>
