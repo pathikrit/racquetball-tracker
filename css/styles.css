@@ -607,6 +607,27 @@ main {
 .pchip.away .sit {
   opacity: 0.35;
 }
+@media (max-width: 340px) {
+  .teams[data-sides='2'] .name {
+    font-size: 21px;
+    padding: 0 3px;
+  }
+  .pchip-line {
+    gap: 2px;
+  }
+  .pchip .pname {
+    font-size: 13px;
+  }
+  .pchip .sit {
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+  }
+  .pchip .sit .ic {
+    width: 14px;
+    height: 14px;
+  }
+}
 
 /* ---- stats ---- */
 .stats-sec {
@@ -717,6 +738,32 @@ table.stats {
 .stats td:first-child {
   font-weight: 600;
 }
+/* Narrow screens: app.js picks the first of these that fits without scrolling sideways. */
+.stats-scroll[data-fit='tight'] table.stats,
+.stats-scroll[data-fit='stack'] table.stats,
+.stats-scroll[data-fit='tight'] .stats th,
+.stats-scroll[data-fit='stack'] .stats th {
+  font-size: 11px;
+}
+.stats-scroll[data-fit='tight'] .stats :is(th, td),
+.stats-scroll[data-fit='stack'] .stats :is(th, td) {
+  padding: 6px 2px;
+}
+.stats-scroll[data-fit='tight'] .stats :is(th, td):first-child,
+.stats-scroll[data-fit='stack'] .stats :is(th, td):first-child {
+  padding-left: 6px;
+}
+.stats-scroll[data-fit='tight'] .stats :is(th, td):last-child,
+.stats-scroll[data-fit='stack'] .stats :is(th, td):last-child {
+  padding-right: 6px;
+}
+.stats-scroll[data-fit='stack'] .aside {
+  display: block;
+  line-height: 1.2;
+}
+.stats-scroll[data-fit='stack'] .stats td {
+  vertical-align: top;
+}
 p.stats.empty {
   margin: 0;
   padding: 16px;
@@ -750,6 +797,7 @@ p.stats.empty {
 .days {
   margin-top: 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .day {

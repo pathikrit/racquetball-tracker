@@ -371,7 +371,21 @@ function renderStats() {
     ? `${days.length} day${days.length === 1 ? '' : 's'}, ${matchesText(matches)}`
     : '';
   put($('#daysList'), days.map((d) => dayGroup(d)).join(''));
+  fitStats();
   instantTips();
+}
+
+/** Keep the stats table inside the screen. Tighten the type and spacing first.
+    If it is still too wide, move each percent under its record. */
+const STATS_FITS = ['', 'tight', 'stack'];
+function fitStats() {
+  const box = document.querySelector('#statsBody .stats-scroll');
+  const table = box?.querySelector('table');
+  if (!table) return;
+  for (const fit of STATS_FITS) {
+    box.dataset.fit = fit;
+    if (table.offsetWidth <= box.clientWidth) break;
+  }
 }
 
 function resultTime(m) {
@@ -1338,6 +1352,7 @@ function showBuild() {
   link.title = `Deployed commit ${sha.slice(0, 7)}`;
 }
 
+addEventListener('resize', fitStats);
 hydrateIcons();
 showBuild();
 S.subscribe(render);
