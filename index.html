@@ -562,13 +562,12 @@
             ${mark(r.player, stars)}
           <//>
         `;
-        // An even player wins half of singles and doubles and a third of triples. Total mixes those by the games played.
-        const even = (r, game) =>
-          game === 'Total' ? (r.Singles.played / 2 + r.Doubles.played / 2 + r.Triples.played / 3) / r.Total.played : game === 'Triples' ? 1 / 3 : 1 / 2;
+        // An even player wins a third of triples and half of anything else. The total counts as a half too.
+        const even = (game) => (game === 'Triples' ? 1 / 3 : 1 / 2);
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${shade(against(rate(r, game), even(r, game)))}>
+                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${shade(against(rate(r, game), even(game)))}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
