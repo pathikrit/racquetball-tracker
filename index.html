@@ -453,8 +453,8 @@
         const pen = { size: 'sm', href: `${SHEET}/edit#gid=${RESTAURANTS_GID}`, target: '_blank', rel: 'noopener' };
         return html`
           <${HStack} gap=${1} vAlign="center" hAlign="center">
-            ${fa('utensils')}
             ${arrow('Previous restaurant', 'chevron-left', -1)}
+            ${fa('utensils')}
             <${Text} textWrap="nowrap">
               <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
             <//>
