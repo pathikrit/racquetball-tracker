@@ -35,8 +35,6 @@ function blank() {
   return {
     roster: [...L.DEFAULT_ROSTER],
     restaurants: [],
-    mealPicks: {},
-    claims: {},
     live: blankLive(),
     log: {},
     undo: [],
@@ -321,12 +319,9 @@ export function gameDates() {
 
 export function setRestaurants(list) {
   const clean = L.cleanRestaurants(list);
-  const picks = L.cleanMealPicks(state.mealPicks, clean);
   const prev = L.cleanRestaurants(state.restaurants);
-  const prevPicks = L.cleanMealPicks(state.mealPicks, prev);
   const sameRow = (a, b) =>
     a.name === b.name &&
-    a.weight === b.weight &&
     !!a.removed === !!b.removed &&
     a.address === b.address &&
     a.lat === b.lat &&
@@ -335,46 +330,8 @@ export function setRestaurants(list) {
     a.url === b.url &&
     a.slot === b.slot;
   const sameList = clean.length === prev.length && clean.every((r, i) => sameRow(r, prev[i]));
-  if (sameList && JSON.stringify(picks) === JSON.stringify(prevPicks)) return;
-  commit({ restaurants: clean, mealPicks: picks });
-}
-
-export function myName(deviceId) {
-  const id = String(deviceId || '');
-  return Object.entries(L.cleanClaims(state.claims)).find(([, dev]) => dev === id)?.[0] || '';
-}
-
-export function setMealPick(person, restaurant, weight) {
-  const all = L.cleanRestaurants(state.restaurants);
-  const list = all.filter((r) => !r.removed);
-  const picks = L.cleanMealPicks(state.mealPicks, all);
-  const who = String(person || '').trim();
-  const place = list.find((r) => r.name.toLocaleLowerCase() === String(restaurant || '').trim().toLocaleLowerCase());
-  if (!who || !place) return;
-  const key = Object.keys(picks).find((n) => n.toLocaleLowerCase() === who.toLocaleLowerCase()) || who;
-  const mine = { ...(picks[key] || {}) };
-  const w = Math.round(Number(weight));
-  if (L.MEAL_WEIGHTS.includes(w)) mine[place.name] = w;
-  else delete mine[place.name];
-  const next = { ...picks };
-  if (Object.keys(mine).length) next[key] = mine;
-  else delete next[key];
-  const cleaned = L.cleanMealPicks(next, all);
-  if (JSON.stringify(cleaned) === JSON.stringify(picks)) return;
-  commit({ mealPicks: cleaned });
-}
-
-export function claimName(name, deviceId) {
-  const result = L.nextClaims(state.claims, state.roster, name, deviceId);
-  if (!result.ok) return false;
-  if (JSON.stringify(result.claims) !== JSON.stringify(L.cleanClaims(state.claims))) commit({ claims: result.claims });
-  return true;
-}
-
-export function releaseClaim(deviceId) {
-  const result = L.releaseClaims(state.claims, deviceId);
-  if (!result.who) return;
-  if (JSON.stringify(result.claims) !== JSON.stringify(L.cleanClaims(state.claims))) commit({ claims: result.claims });
+  if (sameList) return;
+  commit({ restaurants: clean });
 }
 
 export function setRoster(roster) {
@@ -489,8 +446,6 @@ function adoptRemote(remote) {
       next.undo = data.undo || [];
       next.redo = data.redo || [];
       if (Array.isArray(data.restaurants)) next.restaurants = data.restaurants;
-      if (data.mealPicks && typeof data.mealPicks === 'object') next.mealPicks = data.mealPicks;
-      if (data.claims && typeof data.claims === 'object') next.claims = data.claims;
     } else if (data.session) {
       Object.assign(next, fromV1(data.session), { undo: [], redo: [] });
     }
@@ -553,8 +508,6 @@ async function drain() {
         undo: state.undo,
         redo: state.redo,
         restaurants: state.restaurants || [],
-        mealPicks: state.mealPicks || {},
-        claims: state.claims || {},
       };
       state = { ...state, dirty: false };
       persist();

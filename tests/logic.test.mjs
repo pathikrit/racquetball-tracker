@@ -24,28 +24,13 @@ function checkIn(names, rng) {
 
 const teammates = (sides, a, b) => sides.some((t) => t.includes(a) && t.includes(b));
 
-test('a day always picks the same restaurant, and the next game day picks another', () => {
+test('restaurant names are trimmed and listed once', () => {
   const list = ['Pho', ' pho ', 'Pizza', 'Tacos', 'Ramen'];
-  assert.deepEqual(L.cleanRestaurants(list), [
-    { name: 'Pho', weight: 1 },
-    { name: 'Pizza', weight: 1 },
-    { name: 'Tacos', weight: 1 },
-    { name: 'Ramen', weight: 1 },
-  ]);
+  assert.deepEqual(L.cleanRestaurants(list), [{ name: 'Pho' }, { name: 'Pizza' }, { name: 'Tacos' }, { name: 'Ramen' }]);
   assert.deepEqual(
-    L.cleanRestaurants([
-      { name: ' Pho ', weight: 5 },
-      { name: 'pho', weight: 2 },
-      { name: 'Pizza', weight: 9 },
-      { name: 'Tacos', weight: 0 },
-      'Ramen',
-    ]),
-    [
-      { name: 'Pho', weight: 5 },
-      { name: 'Pizza', weight: 1 },
-      { name: 'Tacos', weight: 1 },
-      { name: 'Ramen', weight: 1 },
-    ],
+    L.cleanRestaurants([{ name: ' Pho ', weight: 5 }, { name: 'pho' }, 'Ramen']),
+    [{ name: 'Pho' }, { name: 'Ramen' }],
+    'a weight saved by the old voting screen is dropped',
   );
 });
 
@@ -95,42 +80,10 @@ test('dinner rotates Mexican, Lulu, Bukhara, then the Korean BBQ places', () => 
   assert.ok(L.googleMapsUrl(viva).includes('google.com/maps'));
 });
 
-test('personal weights average, and a name that did not pick counts as that average', () => {
-  const list = [
-    { name: 'Pho', weight: 1 },
-    { name: 'Pizza', weight: 1 },
-    { name: 'Tacos', weight: 1 },
-  ];
-  assert.deepEqual(L.cleanMealPicks({ Linh: { Pho: 9, Gone: 2 }, ' rick ': { pho: 4 } }, list), {
-    rick: { Pho: 4 },
-  });
-});
-
-test('the shown weight is the average, or the list weight when nobody picked', () => {
-  const pho = { name: 'Pho', weight: 1 };
-  assert.equal(L.restaurantWeight(pho, {}), 1);
-  assert.equal(L.restaurantWeight(pho, { Linh: { Pho: 5 } }), 5);
-  assert.equal(L.restaurantWeight(pho, { Linh: { Pho: 5 }, Rick: { Pho: 1 } }), 3);
-  assert.equal(L.formatWeight(3), '3');
-  assert.equal(L.formatWeight(10 / 3), '3.3');
-});
-
-test('a removed restaurant keeps its score and comes back with the same weight', () => {
-  const list = [
-    { name: 'Pho', weight: 4 },
-    { name: 'Pizza', weight: 1 },
-  ];
-  const picks = { Linh: { Pho: 5 } };
+test('a removed restaurant leaves the rotation and can come back', () => {
+  const list = [{ name: 'Pho' }, { name: 'Pizza' }];
   const removed = L.withoutRestaurant(list, 'pho');
-  assert.deepEqual(removed, [
-    { name: 'Pho', weight: 4, removed: true },
-    { name: 'Pizza', weight: 1 },
-  ]);
-  assert.deepEqual(L.cleanMealPicks(picks, removed), picks);
-  assert.deepEqual(
-    L.rankedRestaurants(removed, picks).map((r) => r.name),
-    ['Pizza'],
-  );
+  assert.deepEqual(removed, [{ name: 'Pho', removed: true }, { name: 'Pizza' }]);
   assert.equal(
     L.restaurantFor('2026-05-01', removed, ['2026-05-01', '2026-05-02', '2026-05-03'], {
       '2026-05-01': ['Doug', 'Nate'],
@@ -139,7 +92,6 @@ test('a removed restaurant keeps its score and comes back with the same weight',
   );
   const back = L.withRestaurant(removed, 'PHO');
   assert.deepEqual(back, list);
-  assert.equal(L.restaurantWeight(back[0], L.cleanMealPicks(picks, back)), 5);
   assert.deepEqual(L.withRestaurant(back, 'Pho'), back);
 });
 
@@ -151,10 +103,9 @@ test('a restaurant keeps the address picked for it, and maps opens there', () =>
     lng: -77.36,
     km: 1,
   });
-  assert.deepEqual(added, [{ name: 'Near', weight: 1, address: '10 Main St, Reston, VA', lat: 38.96, lng: -77.36 }]);
+  assert.deepEqual(added, [{ name: 'Near', address: '10 Main St, Reston, VA', lat: 38.96, lng: -77.36 }]);
   const moved = L.updateRestaurantAddress(added, 'near', { name: 'Other', address: '1 Oak St', lat: 1, lng: 2 });
   assert.equal(moved[0].name, 'Near');
-  assert.equal(moved[0].weight, 1);
   assert.equal(moved[0].address, '1 Oak St');
   assert.equal(moved[0].lat, 1);
   assert.equal(L.mapsUrl({ name: 'Near' }, 'web'), '');
@@ -239,45 +190,6 @@ test('a restaurant keeps the address picked for it, and maps opens there', () =>
   assert.equal(L.placeCity(''), '');
   assert.equal(L.placeCity('Obaltan'), '');
   assert.equal(google[1].km, undefined);
-});
-
-test('restaurants are ordered by weight, then by name', () => {
-  assert.deepEqual(
-    L.rankedRestaurants([
-      { name: 'Tacos', weight: 1 },
-      { name: 'ramen', weight: 5 },
-      { name: 'Pho', weight: 5 },
-      { name: 'Pizza', weight: 3 },
-    ]).map((r) => r.name),
-    ['Pho', 'ramen', 'Pizza', 'Tacos'],
-  );
-  assert.deepEqual(
-    L.rankedRestaurants(
-      [
-        { name: 'Tacos', weight: 1 },
-        { name: 'Pho', weight: 5 },
-        { name: 'Ramen', weight: 5 },
-        { name: 'Pizza', weight: 3 },
-      ],
-      { Linh: { Pho: 1, Pizza: 5 } },
-    ).map((r) => r.name),
-    ['Pizza', 'Ramen', 'Pho', 'Tacos'],
-    'a personal pick replaces the list weight in the ranking',
-  );
-});
-
-test('a browser can claim a free name, and not one another browser holds', () => {
-  const roster = ['Linh', 'Rick'];
-  const claim = L.nextClaims({}, roster, 'Linh', 'dev-a');
-  assert.equal(claim.ok, true);
-  assert.deepEqual(claim.claims, { Linh: 'dev-a' });
-  assert.equal(L.nextClaims(claim.claims, roster, 'Linh', 'dev-b').ok, false);
-  assert.deepEqual(L.nextClaims(claim.claims, roster, 'Rick', 'dev-a').claims, { Rick: 'dev-a' });
-  const freed = L.releaseClaims(claim.claims, 'dev-a');
-  assert.equal(freed.who, 'Linh');
-  assert.deepEqual(freed.claims, {});
-  assert.equal(L.nextClaims(freed.claims, roster, 'Linh', 'dev-b').ok, true);
-  assert.deepEqual(L.cleanClaims({ Linh: 'dev-a', linh: 'dev-b', Rick: 'dev-a' }), { Linh: 'dev-a' });
 });
 
 test('player count decides the format; only 5+ forces a sit-out', () => {

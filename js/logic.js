@@ -54,9 +54,6 @@ export function addDays(date, n) {
   return `${utc.getUTCFullYear()}-${p(utc.getUTCMonth() + 1)}-${p(utc.getUTCDate())}`;
 }
 
-/** Weights a restaurant can have. 5 is picked most often. */
-export const MEAL_WEIGHTS = [1, 2, 3, 4, 5];
-
 function placeFields(raw) {
   if (!raw || typeof raw !== 'object') return {};
   const address = String(raw.address || '').trim().replace(/\s+/g, ' ').slice(0, 180);
@@ -118,8 +115,7 @@ export const PLACE_CATALOG = [
 const SLOT_ORDER = ['mexican', 'lulu', 'bukhara', 'kbbq'];
 
 /** Trimmed restaurant names, first spelling kept, later case-duplicates dropped.
-    A plain string weighs 1. Anything outside 1–5 becomes 1. A removed place stays in the
-    list so its weight and scores can come back. An address is kept when one was picked. */
+    A removed place stays in the list so its details can come back. */
 export function cleanRestaurants(list) {
   const out = [];
   const seen = new Set();
@@ -128,21 +124,20 @@ export function cleanRestaurants(list) {
     const key = name.toLocaleLowerCase();
     if (!name || seen.has(key)) continue;
     seen.add(key);
-    const weight = Math.round(Number(raw?.weight));
-    const entry = { name, weight: MEAL_WEIGHTS.includes(weight) ? weight : 1, ...placeFields(raw) };
+    const entry = { name, ...placeFields(raw) };
     if (raw?.removed) entry.removed = true;
     out.push(entry);
   }
   return out;
 }
 
-/** Hide a place without dropping its weight or address. Scores stored for that name stay put. */
+/** Hide a place without dropping its address. */
 export function withoutRestaurant(list, name) {
   const key = String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   return cleanRestaurants(list).map((r) => (r.name.toLocaleLowerCase() === key ? { ...r, removed: true } : r));
 }
 
-/** Add a place, or bring back one that was removed, with its previous weight. */
+/** Add a place, or bring back one that was removed. */
 export function withRestaurant(list, place) {
   const raw = typeof place === 'string' ? { name: place } : place || {};
   const trimmed = String(raw.name || '').trim().replace(/\s+/g, ' ');
@@ -151,9 +146,9 @@ export function withRestaurant(list, place) {
   if (!key) return clean;
   const existing = clean.find((r) => r.name.toLocaleLowerCase() === key);
   const picked = placeFields(raw);
-  if (!existing) return cleanRestaurants([...clean, { name: trimmed, weight: 1, ...picked }]);
+  if (!existing) return cleanRestaurants([...clean, { name: trimmed, ...picked }]);
   if (!existing.removed) return clean;
-  const next = { name: existing.name, weight: existing.weight, ...placeFields(existing) };
+  const next = { name: existing.name, ...placeFields(existing) };
   if (picked.address) {
     next.address = picked.address;
     delete next.lat;
@@ -169,14 +164,14 @@ export function withRestaurant(list, place) {
   return clean.map((r) => (r === existing ? next : r));
 }
 
-/** Replace the address of a place already on the list. The name and score stay. */
+/** Replace the address of a place already on the list. The name stays. */
 export function updateRestaurantAddress(list, name, place) {
   const key = String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   const picked = placeFields(place);
   if (!key || !picked.address) return cleanRestaurants(list);
   return cleanRestaurants(list).map((r) => {
     if (r.name.toLocaleLowerCase() !== key) return r;
-    const next = { name: r.name, weight: r.weight, address: picked.address, ...placeFields(r) };
+    const next = { name: r.name, address: picked.address, ...placeFields(r) };
     next.address = picked.address;
     delete next.lat;
     delete next.lng;
@@ -341,116 +336,6 @@ export function googleMapsUrl(place) {
   const query = [name, fields.address].filter(Boolean).join(' ') || (fields.lat != null ? `${fields.lat},${fields.lng}` : '');
   if (!query) return '';
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
-
-/** One weight per person per restaurant still on the list. Blank and out-of-range picks are dropped. */
-export function cleanMealPicks(picks, restaurants) {
-  const list = cleanRestaurants(restaurants);
-  const byKey = new Map(list.map((r) => [r.name.toLocaleLowerCase(), r.name]));
-  const out = {};
-  const seen = new Set();
-  for (const [person, weights] of Object.entries(picks || {})) {
-    const who = String(person).trim().replace(/\s+/g, ' ');
-    const key = who.toLocaleLowerCase();
-    if (!who || seen.has(key) || !weights || typeof weights !== 'object') continue;
-    seen.add(key);
-    const mine = {};
-    for (const [rawName, rawWeight] of Object.entries(weights)) {
-      const canonical = byKey.get(String(rawName).trim().replace(/\s+/g, ' ').toLocaleLowerCase());
-      const weight = Math.round(Number(rawWeight));
-      if (!canonical || !MEAL_WEIGHTS.includes(weight)) continue;
-      mine[canonical] = weight;
-    }
-    if (Object.keys(mine).length) out[who] = mine;
-  }
-  return out;
-}
-
-/** Name → browser id. The first spelling and the first browser for a name win. */
-export function cleanClaims(claims) {
-  const out = {};
-  const names = new Set();
-  const devices = new Set();
-  for (const [person, device] of Object.entries(claims || {})) {
-    const who = String(person).trim().replace(/\s+/g, ' ');
-    const id = String(device || '').trim();
-    const key = who.toLocaleLowerCase();
-    if (!who || !id || names.has(key) || devices.has(id)) continue;
-    names.add(key);
-    devices.add(id);
-    out[who] = id;
-  }
-  return out;
-}
-
-/** Claim `name` for this browser. A name another browser already holds is refused. */
-export function nextClaims(claims, roster, name, deviceId) {
-  const clean = cleanClaims(claims);
-  const id = String(deviceId || '').trim();
-  const wanted = String(name || '').trim().replace(/\s+/g, ' ');
-  const match = (roster || []).find((n) => n.toLocaleLowerCase() === wanted.toLocaleLowerCase());
-  if (!id || !match) return { ok: false, claims: clean };
-  const holder = Object.entries(clean).find(([n]) => n.toLocaleLowerCase() === match.toLocaleLowerCase());
-  if (holder && holder[1] !== id) return { ok: false, claims: clean };
-  const next = {};
-  for (const [n, dev] of Object.entries(clean)) if (dev !== id) next[n] = dev;
-  next[match] = id;
-  return { ok: true, claims: next };
-}
-
-/** Drop this browser's claim. The name is free for someone else. */
-export function releaseClaims(claims, deviceId) {
-  const id = String(deviceId || '').trim();
-  const clean = cleanClaims(claims);
-  const next = {};
-  let who = '';
-  for (const [n, dev] of Object.entries(clean)) {
-    if (dev === id) who = n;
-    else next[n] = dev;
-  }
-  return { who, claims: next };
-}
-
-function votesFor(restaurant, picks) {
-  const key = restaurant.toLocaleLowerCase();
-  const votes = [];
-  for (const weights of Object.values(picks || {})) {
-    for (const [name, weight] of Object.entries(weights || {})) {
-      if (name.toLocaleLowerCase() === key) votes.push(weight);
-    }
-  }
-  return votes;
-}
-
-function weightParts(entry, picks) {
-  const votes = votesFor(entry.name, picks);
-  if (!votes.length) return [entry.weight, 1];
-  return [votes.reduce((sum, w) => sum + w, 0), votes.length];
-}
-
-/** The weight used for ranking: the average of personal picks, or the list weight when nobody picked. */
-export function restaurantWeight(entry, picks = {}) {
-  const [num, den] = weightParts(entry, cleanMealPicks(picks, [entry]));
-  return num / den;
-}
-
-/** One decimal only when the average is not a whole number. */
-export function formatWeight(n) {
-  const v = Math.round(+n * 10) / 10;
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
-}
-
-/** Highest weight first. Equal weights are ordered by name. Removed places stay out. */
-export function rankedRestaurants(list, picks = {}) {
-  const entries = cleanRestaurants(list).filter((r) => !r.removed);
-  const votes = cleanMealPicks(picks, entries);
-  return [...entries].sort((a, b) => {
-    const [an, ad] = weightParts(a, votes);
-    const [bn, bd] = weightParts(b, votes);
-    const byRank = bn * ad - an * bd;
-    if (byRank) return byRank;
-    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  });
 }
 
 function missingAll(present, names) {

@@ -986,36 +986,6 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 6px;
 }
-.meal-hint,
-.meal-taken {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.meal-who {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-weight: 700;
-}
-.meal-who select,
-.meal-item select {
-  min-width: 64px;
-  height: 36px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text);
-  padding: 0 8px;
-  font: inherit;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.meal-item select:disabled {
-  opacity: 0.45;
-}
 #mealList.roster {
   flex-direction: column;
   flex-wrap: nowrap;
@@ -1036,26 +1006,6 @@ dialog::backdrop {
   align-items: baseline;
   gap: 6px;
   font-weight: 700;
-}
-.meal-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 700;
-  padding: 0;
-  text-align: left;
-}
-.meal-avg {
-  flex: none;
-  color: var(--muted);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .roster .x {
   display: grid;
