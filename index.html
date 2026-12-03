@@ -128,7 +128,6 @@
       import { Theme } from '@astryxdesign/core/theme';
       import { neutralTheme } from '@astryxdesign/theme-neutral/built';
       import { AlertDialog } from '@astryxdesign/core/AlertDialog';
-      import { AspectRatio } from '@astryxdesign/core/AspectRatio';
       import { Badge } from '@astryxdesign/core/Badge';
       import { Banner } from '@astryxdesign/core/Banner';
       import { Card } from '@astryxdesign/core/Card';
@@ -331,6 +330,8 @@
       const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
       const RED = '#d6453d';
       // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
+      // The length fills the card. The width is squeezed to the height of three sides, each a 40px trophy, so the page stays short.
+      const FLOOR = 3 * 40 + 16;
       const COURT = { length: 40, width: 20 };
       const along = (feet) => `${(100 * feet) / COURT.length}%`; // From the front wall.
       const across = (feet) => `${(100 * feet) / COURT.width}%`; // From a side wall.
@@ -339,7 +340,7 @@
       const BROKEN = `${solid} top / 100% ${across(1.75)} no-repeat, ${solid} bottom / 100% ${across(1.75)} no-repeat, repeating-linear-gradient(#0000 0 ${across(0.25)}, ${RED} 0 ${across(0.75)}, #0000 0 ${across(1)})`;
 
       /**
-       * The court's floor, to scale, with `children` on top. The short line is halfway, the service line
+       * The court's floor with `children` on top. Each line is at its true share of the length or the width. The short line is halfway, the service line
        * 5 feet in front of it, and the receiving line 5 feet behind it. In the service zone between the
        * first two, a line 18 inches from each side wall marks a doubles box and one 3 feet from each wall
        * marks a drive serve. A ball rallies across the floor and changes color.
@@ -351,7 +352,7 @@
         const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
         const zone = { left: along(20), right: along(15), height: 2 };
         return html`
-          <${AspectRatio} ratio=${COURT.length / COURT.width}>
+          <div style=${{ position: 'relative', display: 'grid', minHeight: FLOOR }}>
             ${line({ insetBlock: 0, left: along(20), width: 2 })}
             ${line({ insetBlock: 0, right: along(15), width: 2 })}
             ${line({ insetBlock: 0, left: along(15), width: 2, background: BROKEN })}
@@ -363,8 +364,8 @@
                 transition=${{ left: bounce(1.7), top: bounce(1.13), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
               />
             </div>
-            <div style=${{ position: 'absolute', inset: 0, display: 'grid' }}>${children}</div>
-          <//>
+            <div style=${{ position: 'relative', display: 'grid' }}>${children}</div>
+          </div>
         `;
       }
 
