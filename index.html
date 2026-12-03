@@ -288,7 +288,7 @@
         return html`
           <${HStack} gap=${0.5} vAlign="center" style=${shade(ranked(score, scores))}>
             ${icon}
-            <${Text} type="supporting" textWrap="nowrap" hasTabularNumbers>${`${name} ${signed(score)}`.trim()}<//>
+            <${Text} size="sm" weight="medium" textWrap="nowrap" hasTabularNumbers>${`${name} ${signed(score)}`.trim()}<//>
           <//>
         `;
       }
