@@ -324,7 +324,7 @@
       }
 
       /** The court, the players sitting out, and the check-in row. */
-      function Lineup({ roster, sides, bench, resting, history, stars, canEdit, onChange, onWin, onState }) {
+      function Lineup({ roster, sides, bench, resting, played, history, stars, canEdit, onChange, onWin, onState }) {
         const [picked, setPicked] = useState(null);
         const toast = useToast();
         const court = sides.flat();
@@ -393,32 +393,34 @@
                 <${Text} type="supporting" color="secondary">${picked ? 'tap another name' : 'tap names to swap'}<//>
               <//>
             `}
-            ${canEdit &&
+            ${(canEdit || played) &&
             html`
               <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
                 ${roster.map((name) => {
-                  const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
+                  // An earlier day is history: whoever played that day is present, and nothing can be changed.
+                  const state = played ? (played.includes(name) ? 'Present' : 'Absent') : resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
                   // A present player holds a paddle on the court and a phone while waiting for a turn.
-                  const icons = { Present: court.includes(name) ? 'table-tennis-paddle-ball' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
+                  const onCourt = played ?? court;
+                  const icons = { Present: onCourt.includes(name) ? 'table-tennis-paddle-ball' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
+                  const text = [name, mark(name, stars)].filter(Boolean).join(' ');
+                  const card = html`
+                    <${Card} key=${name} variant=${STATES[state]} padding=${1} width=${width}>
+                      <${HStack} gap=${1} vAlign="center" hAlign="center">
+                        ${fa(icons[state])}
+                        <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
+                          ${state === 'Resting' ? html`<em>${text}</em>` : text}
+                        <//>
+                      <//>
+                    <//>
+                  `;
+                  if (played) return card;
                   const items = Object.keys(STATES).map((label) => ({
                     label,
                     icon: fa(label === 'Present' ? 'table-tennis-paddle-ball' : icons[label]),
                     endContent: state === label && fa('check'),
                     onClick: () => state !== label && (setPicked(null), onState(name, label)),
                   }));
-                  const text = [name, mark(name, stars)].filter(Boolean).join(' ');
-                  const box = (trigger) => html`
-                    <button type="button" aria-label=${`${name}: ${state}`} ...${trigger}>
-                      <${Card} variant=${STATES[state]} padding=${1} width=${width}>
-                        <${HStack} gap=${1} vAlign="center" hAlign="center">
-                          ${fa(icons[state])}
-                          <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
-                            ${state === 'Resting' ? html`<em>${text}</em>` : text}
-                          <//>
-                        <//>
-                      <//>
-                    </button>
-                  `;
+                  const box = (trigger) => html`<button type="button" aria-label=${`${name}: ${state}`} ...${trigger}>${card}</button>`;
                   return html`<${DropdownMenu} key=${name} renderTrigger=${box} items=${items} menuWidth=${150} />`;
                 })}
               <//>
@@ -805,6 +807,7 @@
                 sides=${sides}
                 bench=${bench}
                 resting=${resting}
+                played=${day === today ? null : playersIn(dayMatches)}
                 history=${dayMatches}
                 stars=${awards(standings(dayMatches, table))}
                 canEdit=${canEdit}
