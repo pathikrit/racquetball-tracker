@@ -271,7 +271,8 @@
       /** The crown and the poop are the two emoji on the page. Every other icon is Font Awesome. */
       const mark = (player, { crown, poop }) => (player === crown ? '👑' : player === poop ? '💩' : undefined);
       const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="primary" ...${props} />`;
-      const link = (label, icon, href) => button(label, icon, { href, target: '_blank', rel: 'noopener' });
+      // A button that only opens another page is gray. A button that does something is blue.
+      const link = (label, icon, href, props) => button(label, icon, { variant: 'secondary', href, target: '_blank', rel: 'noopener', ...props });
 
       /**
        * The tint behind a number: red at 0, yellow at a half, green at 1. Every colored number on the page uses it.
@@ -403,7 +404,7 @@
                   const icons = { Present: court.includes(name) ? 'racquet' : 'person-waving', Resting: 'mug-hot', Absent: 'user-slash' };
                   const text = [name, mark(name, stars)].filter(Boolean).join(' ');
                   const card = html`
-                    <${Card} key=${name} variant=${STATES[state]} padding=${1} width=${width}>
+                    <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width}>
                       <${HStack} gap=${1} vAlign="center" hAlign="center">
                         ${fa(icons[state])}
                         <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
@@ -466,7 +467,6 @@
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const arrow = (label, icon, by) => button(label, icon, { size: 'sm', isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
-        const pen = { size: 'sm', href: `${SHEET}/edit#gid=${RESTAURANTS_GID}`, target: '_blank', rel: 'noopener' };
         // The arrows stay put while stepping: the middle is as wide as the longest place needs, and narrower only on a small screen.
         const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
         const width = `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
@@ -481,7 +481,7 @@
               <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             <//>
             ${arrow('Next restaurant', 'chevron-right', 1)}
-            ${canEdit && button('Edit restaurants on the sheet', 'pen', pen)}
+            ${canEdit && link('Edit restaurants on the sheet', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`, { size: 'sm' })}
           <//>
         `;
       }
@@ -518,8 +518,8 @@
               ${canEdit &&
               html`
                 <${HStack} gap=${0.5}>
-                  ${button('Change the winner', 'right-left', { size: 'sm', onClick: () => onWinner(m, (m.win + 1) % m.sides.length) })}
-                  ${button('Delete this result', 'trash', { size: 'sm', variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
+                  ${button('Change the winner', 'right-left', { onClick: () => onWinner(m, (m.win + 1) % m.sides.length) })}
+                  ${button('Delete this result', 'trash', { variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
                 <//>
               `}
             <//>
