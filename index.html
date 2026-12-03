@@ -267,7 +267,7 @@
       // ---- The page ----
 
       const playersIn = (matches) => uniq(matches.flatMap((m) => m.sides.flat()));
-      const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, LLL d');
+      const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, dd-LLL-yy');
       /** The crown and the poop are the two emoji on the page. Every other icon is Font Awesome. */
       const mark = (player, { crown, poop }) => (player === crown ? '👑' : player === poop ? '💩' : undefined);
       const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="secondary" ...${props} />`;
@@ -325,7 +325,7 @@
       }
 
       /** The court, the players sitting out, and the check-in row. */
-      function Lineup({ roster, sides, bench, resting, played, history, stars, canEdit, onChange, onWin, onState }) {
+      function Lineup({ roster, sides, bench, resting, history, stars, canEdit, onChange, onWin, onState }) {
         const [picked, setPicked] = useState(null);
         const toast = useToast();
         const court = sides.flat();
@@ -394,15 +394,13 @@
                 <${Text} type="supporting" color="secondary">${picked ? 'tap another name' : 'tap names to swap'}<//>
               <//>
             `}
-            ${(canEdit || played) &&
+            ${canEdit &&
             html`
               <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
                 ${roster.map((name) => {
-                  // An earlier day is history: whoever played that day is present, and nothing can be changed.
-                  const state = played ? (played.includes(name) ? 'Present' : 'Absent') : resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
+                  const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
                   // A present player holds a racquet on the court and waves while waiting for a turn.
-                  const onCourt = played ?? court;
-                  const icons = { Present: onCourt.includes(name) ? 'racquet' : 'person-waving', Resting: 'mug-hot', Absent: 'user-slash' };
+                  const icons = { Present: court.includes(name) ? 'racquet' : 'person-waving', Resting: 'mug-hot', Absent: 'user-slash' };
                   const text = [name, mark(name, stars)].filter(Boolean).join(' ');
                   const card = html`
                     <${Card} key=${name} variant=${STATES[state]} padding=${1} width=${width}>
@@ -414,7 +412,6 @@
                       <//>
                     <//>
                   `;
-                  if (played) return card;
                   const items = Object.keys(STATES).map((label) => ({
                     label,
                     icon: fa(label === 'Present' ? 'person-waving' : icons[label]),
@@ -490,18 +487,14 @@
       }
 
       /** One day's results: the day's scores, and under them each match, newest first. */
-      function Day({ date, matches, table, isOpen, canEdit, onWinner, onDelete }) {
+      function Day({ date, matches, table, isOpen, onOpenChange, canEdit, onWinner, onDelete }) {
         const totals = standings(matches, table);
         const stars = awards(totals);
         const trigger = html`
-          <${VStack} gap=${1}>
-            <${HStack} gap=${2} vAlign="center">
-              <${Text} weight="bold">${dayName(date)}<//>
-              <${Text} color="secondary">${matches.length} ${matches.length === 1 ? 'match' : 'matches'}<//>
-            <//>
-            <${HStack} gap=${1} wrap="wrap">
-              ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
-            <//>
+          <${HStack} gap=${1} vAlign="center" wrap="wrap">
+            <${Text} weight="bold" textWrap="nowrap">${dayName(date)}<//>
+            <${Text} color="secondary" textWrap="nowrap">${matches.length} ${matches.length === 1 ? 'match' : 'matches'}<//>
+            ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
           <//>
         `;
         const result = (m, i) => {
@@ -530,15 +523,17 @@
         };
         return html`
           <${Card} padding=${2}>
-            <${Collapsible} trigger=${trigger} defaultIsOpen=${isOpen} chevronPosition="start">
+            <${Collapsible} trigger=${trigger} isOpen=${isOpen} onOpenChange=${onOpenChange} chevronPosition="start">
               <${VStack} gap=${1} paddingBlockStart=${2}>${matches.toReversed().map(result)}<//>
             <//>
           <//>
         `;
       }
 
-      function Stats({ matches, table, today, day, canEdit, onInfo, onWinner, onDelete }) {
+      function Stats({ matches, table, today, canEdit, onInfo, onWinner, onDelete }) {
         const [scope, setScope] = useState('all');
+        // The one open day card. While one is open the table shows that day alone.
+        const [opened, setOpened] = useState(null);
         const [back, setBack] = useState(0);
         const [sort, setSort] = useState({ key: 'score', down: true });
         const [unit, key, label] = { year: ['years', 'yyyy', 'yyyy'], month: ['months', 'yyyy-MM', 'LLL yyyy'] }[scope] ?? [];
@@ -546,7 +541,8 @@
         const prefix = period?.toFormat(key) ?? '';
         const shown = matches.filter((m) => m.date.startsWith(prefix));
         const dates = uniq(shown.map((m) => m.date)).sort().reverse();
-        const rows = standings(shown, table);
+        const day = dates.includes(opened) ? opened : null;
+        const rows = standings(day ? shown.filter((m) => m.date === day) : shown, table);
         const stars = awards(rows);
         const scores = rows.map((r) => r.score);
         // A column sorts by win rate. A player with no games in it stays last in both directions.
@@ -597,12 +593,14 @@
         return html`
           <${VStack} gap=${2}>
             <${HStack} gap=${2} vAlign="center" hAlign="between" wrap="wrap">
-              <${SegmentedControl} label="Period" value=${scope} onChange=${(next) => (setScope(next), setBack(0))}>
+              <${SegmentedControl} label="Period" value=${scope} onChange=${(next) => (setScope(next), setBack(0), setOpened(null))}>
                 <${SegmentedControlItem} value="all" label="All" />
                 <${SegmentedControlItem} value="year" label="Year" />
                 <${SegmentedControlItem} value="month" label="Month" />
               <//>
+              ${day && html`<${Text} weight="bold">${dayName(day)}<//>`}
               ${period &&
+              !day &&
               html`
                 <${HStack} gap=${1} vAlign="center">
                   ${arrow('Previous', 'chevron-left', !(matches[0]?.date.slice(0, prefix.length) < prefix), back + 1)}
@@ -625,11 +623,12 @@
             ${dates.map(
               (date) => html`
                 <${Day}
-                  key=${date + (date === day)}
+                  key=${date}
                   date=${date}
                   matches=${shown.filter((m) => m.date === date)}
                   table=${table}
                   isOpen=${date === day}
+                  onOpenChange=${(isOpen) => setOpened(isOpen ? date : null)}
                   canEdit=${canEdit}
                   onWinner=${onWinner}
                   onDelete=${onDelete}
@@ -672,7 +671,6 @@
 
       function App() {
         const toast = useToast();
-        const [date, setDate] = useState(null);
         const [locked, setLocked] = useState(localStorage.getItem('locked') === '1');
         const [steps, setSteps] = useState({ undo: [], redo: [] });
         const [note, setNote] = useState(false);
@@ -695,7 +693,6 @@
 
         const now = DateTime.now().setZone(ZONE);
         const today = now.toISODate();
-        const day = date ?? today;
         const canEdit = !!API && !locked;
         const matches = parseMatches(data.Matches);
         const table = pointTable(data.Scoring);
@@ -709,13 +706,11 @@
         const resting = roster.filter((p) => status[p] === 'Rest');
         const here = [...sides.flat(), ...bench];
         const gameDays = uniq(matches.map((m) => m.date)).sort();
-        const dayMatches = matches.filter((m) => m.date === day);
-        const earlier = gameDays.findLast((d) => d < day);
-        const later = gameDays.find((d) => d > day && d < today) ?? (day < today ? today : undefined);
-        // Who was there on each game day up to the one shown. Today it is whoever is present or resting now,
-        // so marking someone absent can change the place. An earlier day, or today with nobody marked, is whoever played.
+        const dayMatches = matches.filter((m) => m.date === today);
+        // Who was there on each game day. Today it is whoever is present or resting now, so marking someone
+        // absent can change the place. An earlier day, or today with nobody marked, is whoever played.
         const around = [...here, ...resting];
-        const attendance = [...gameDays.filter((d) => d < day), day].map((d) =>
+        const attendance = [...gameDays.filter((d) => d < today), today].map((d) =>
           d === today && around.length ? around : playersIn(matches.filter((m) => m.date === d)),
         );
 
@@ -756,10 +751,9 @@
           save({ Players: lineupRows(plan(playing, dayMatches), rest) });
         };
         const win = (i) => {
-          const time = day === today ? now.toFormat('HH:mm') : '';
-          const row = [day, time, ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
-          const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= day) + 1, 0, row);
-          save({ Matches, Players: lineupRows(plan(here, parseMatches(Matches).filter((m) => m.date === day))) });
+          const row = [today, now.toFormat('HH:mm'), ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
+          const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= today) + 1, 0, row);
+          save({ Matches, Players: lineupRows(plan(here, parseMatches(Matches).filter((m) => m.date === today))) });
         };
         const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
         const remove = (m, description) =>
@@ -785,13 +779,7 @@
                 <//>
               <//>
 
-              <${HStack} gap=${1} vAlign="center" hAlign="between">
-                <${HStack} gap=${2} vAlign="center">
-                  ${button('Previous day with results', 'chevron-left', { isDisabled: !earlier, onClick: () => setDate(earlier) })}
-                  <${Heading} level=${2}>${day === today ? 'Today' : dayName(day)}<//>
-                  ${button('Next day, or today', 'chevron-right', { isDisabled: !later, onClick: () => setDate(later === today ? null : later) })}
-                <//>
-                <${HStack} gap=${1} vAlign="center">
+              <${HStack} gap=${1} vAlign="center" hAlign="end">
                   ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
                   ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
                   ${canEdit &&
@@ -800,7 +788,6 @@
                     onClick: () => setLineup({ sides: split(sides.flat(), dayMatches, matchupKey(sides)), bench }),
                   })}
                   <${ToggleButton} label="Read only" icon=${fa('eye')} isIconOnly isDisabled=${!API} isPressed=${!canEdit} onPressedChange=${readOnly} />
-                <//>
               <//>
 
               <${Lineup}
@@ -808,7 +795,6 @@
                 sides=${sides}
                 bench=${bench}
                 resting=${resting}
-                played=${day === today ? null : playersIn(dayMatches)}
                 history=${dayMatches}
                 stars=${awards(standings(dayMatches, table))}
                 canEdit=${canEdit}
@@ -816,12 +802,11 @@
                 onWin=${win}
                 onState=${setState}
               />
-              <${Dinner} key=${day} places=${places} days=${attendance} canEdit=${canEdit} />
+              <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
               <${Stats}
                 matches=${matches}
                 table=${table}
                 today=${today}
-                day=${day}
                 canEdit=${canEdit}
                 onInfo=${() => setNote(true)}
                 onWinner=${setWinner}
