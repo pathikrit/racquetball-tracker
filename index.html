@@ -333,6 +333,11 @@
       function Lineup({ roster, sides, bench, resting, history, stars, canEdit, onChange, onWin, onState }) {
         const court = sides.flat();
         const here = [...court, ...bench];
+        // The lineup after a player steps off the court to wait. Whoever has waited longest takes the place.
+        const satOut = (name) => {
+          const [next, ...waiting] = bench;
+          return { sides: split([...without(court, name), ...(next ? [next] : [])], history), bench: [...waiting, name] };
+        };
         // The lineup after a player on the court trades places with one who is waiting. The court is split again.
         const swapped = (one, other) => {
           const swap = (p) => (p === one ? other : p === other ? one : p);
@@ -340,12 +345,13 @@
         };
         // Every player's box is as wide as the longest name needs.
         const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
-        // A name on the court opens a menu: sit out, or trade places with someone who is waiting for a turn.
+        // A name on the court opens a menu: sit out and wait, sit out and rest, or trade places with someone who is waiting.
         const player = (name) => {
           const text = html`<${Text} size="2xl" weight="bold">${name}<//>`;
           if (!canEdit) return html`<span key=${name}>${text}</span>`;
           const items = [
-            { label: 'Sit out', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
+            { label: 'Sit Out', icon: fa('mobile-screen-button'), onClick: () => onChange(satOut(name)) },
+            { label: 'Sit Out & Rest', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
             ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onChange(swapped(name, other)) })),
           ];
           const trigger = (props) => html`<button type="button" aria-label=${`${name}: sit out or swap`} ...${props}>${text}</button>`;
@@ -393,8 +399,8 @@
               <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
                 ${roster.map((name) => {
                   const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
-                  // A present player holds a racquet on the court and waves while waiting for a turn.
-                  const icons = { Present: court.includes(name) ? 'racquet' : 'person-waving', Resting: 'mug-hot', Absent: 'user-slash' };
+                  // A present player holds a racquet on the court and a phone while waiting for a turn.
+                  const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
                   const text = [name, mark(name, stars)].filter(Boolean).join(' ');
                   const card = html`
                     <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width}>
