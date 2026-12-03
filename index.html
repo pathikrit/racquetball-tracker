@@ -119,7 +119,7 @@
       import Papa from 'papaparse';
       import { DateTime } from 'luxon';
       import { motion, useReducedMotion } from 'motion/react';
-      import { countBy, findLastIndex, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
+      import { countBy, findLastIndex, maxBy, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
       import { Theme } from '@astryxdesign/core/theme';
       import { neutralTheme } from '@astryxdesign/theme-neutral/built';
       import { AlertDialog } from '@astryxdesign/core/AlertDialog';
@@ -406,12 +406,25 @@
         `;
       }
 
-      /** A place's usual hours, one line for each weekday as Google words it: 'Thursday: 11:30 AM – 10:00 PM'. */
-      const hours = async ([, id]) => {
-        const fields = 'regularOpeningHours.weekdayDescriptions';
-        const res = await fetch(`https://places.googleapis.com/v1/places/${id}?fields=${fields}&languageCode=en&key=${MAPS_KEY}`);
-        if (!res.ok) throw new Error(`Google Places answered ${res.status}`);
-        return (await res.json()).regularOpeningHours?.weekdayDescriptions ?? [];
+      /**
+       * When a place closes today, such as 'closes at 8pm', from its usual hours on Google Places.
+       * Empty when Google does not answer or has no hours, so the page shows nothing.
+       */
+      const closing = async ([, id, day]) => {
+        try {
+          const fields = 'regularOpeningHours.periods';
+          const res = await fetch(`https://places.googleapis.com/v1/places/${id}?fields=${fields}&key=${MAPS_KEY}`);
+          const periods = (await res.json()).regularOpeningHours?.periods;
+          if (!res.ok || !periods?.length) return '';
+          // Google counts days from Sunday as 0, and may leave a 0 out. A place open in two stretches closes at the end of the later one.
+          const last = maxBy(periods.filter((p) => (p.open.day ?? 0) === day), (p) => p.open.hour ?? 0);
+          if (!last) return 'closed today';
+          if (!last.close) return 'open 24 hours';
+          const { hour = 0, minute = 0 } = last.close;
+          return `closes at ${DateTime.fromObject({ hour, minute }).toFormat(minute ? 'h:mma' : 'ha').toLowerCase()}`;
+        } catch {
+          return '';
+        }
       };
 
       function Dinner({ places, days, canEdit }) {
@@ -421,32 +434,28 @@
         const place = open[(((first + shift) % open.length) + open.length) % open.length];
         // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
         const pinned = /^[\w-]{20,}$/.test(place?.where);
+        const weekday = DateTime.now().setZone(ZONE).weekday % 7;
         // Asked once for each place shown, and not again until the page is reloaded.
-        const { data: week } = useSWR(first >= 0 && pinned && ['hours', place.where], hours, {
+        const { data: closes } = useSWR(first >= 0 && pinned && ['closing', place.where, weekday], closing, {
           revalidateIfStale: false,
           revalidateOnFocus: false,
           revalidateOnReconnect: false,
-          shouldRetryOnError: false,
         });
         if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
-        const weekday = DateTime.now().setZone(ZONE).setLocale('en').weekdayLong;
-        const today = week?.find((line) => line.startsWith(weekday))?.split(': ')[1];
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        const arrow = (label, icon, by) => button(label, icon, { isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
+        const arrow = (label, icon, by) => button(label, icon, { size: 'sm', isDisabled: open.length < 2, onClick: () => setShift(shift + by) });
+        const pen = { size: 'sm', href: `${SHEET}/edit#gid=${RESTAURANTS_GID}`, target: '_blank', rel: 'noopener' };
         return html`
-          <${VStack} gap=${1} hAlign="center">
-            <${HStack} gap=${2} vAlign="center" hAlign="center">
-              ${arrow('Previous restaurant', 'chevron-left', -1)}
-              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
-                ${fa('utensils')}
-                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
-                <${Text} color="secondary">(${place.cuisine})<//>
-              <//>
-              ${arrow('Next restaurant', 'chevron-right', 1)}
-              ${canEdit && link('Edit restaurants on the sheet', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`)}
+          <${HStack} gap=${1} vAlign="center" hAlign="center">
+            ${fa('utensils')}
+            ${arrow('Previous restaurant', 'chevron-left', -1)}
+            <${Text} textWrap="nowrap">
+              <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>
             <//>
-            ${today && html`<${Text} type="supporting" color="secondary">${fa('clock', 'regular')} Today: ${today}<//>`}
+            <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
+            ${arrow('Next restaurant', 'chevron-right', 1)}
+            ${canEdit && button('Edit restaurants on the sheet', 'pen', pen)}
           <//>
         `;
       }
