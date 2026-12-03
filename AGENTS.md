@@ -32,8 +32,8 @@ npm run site  # writes _site/index.html with the commit hash filled in
 
 - Keep the app in `index.html`. There is no build step, no bundler, and no second source file.
 - Load every library from a CDN at an exact version, such as `19.3.1`. Never a range and never `latest`. The versions are in the `<link>` tags and the import map at the top of `index.html`.
-- Use a library before writing code: Astryx for every component and all layout, Font Awesome for every icon, luxon for dates, lodash for collections, SWR for loading and polling, PapaParse for CSV.
-- No custom CSS: no `<style>` block, no stylesheet, no `style` or `className` for looks. Lay out with Astryx props such as `gap`, `padding`, `hAlign`, and `wrap`. Icons are `<i class="fa-solid fa-...">` through the `fa()` helper. The crown and the poop are the only emoji, kept for their colors. No image or icon files.
+- Use a library before writing code: Astryx for every component and all layout, Font Awesome for every icon, Motion for animation, luxon for dates, lodash for collections, SWR for loading and polling, PapaParse for CSV.
+- No custom CSS: no `<style>` block, no stylesheet, no `style` or `className` for looks. Lay out with Astryx props such as `gap`, `padding`, `hAlign`, and `wrap`. Icons are `<i class="fa-solid fa-...">` through the `fa()` helper. The crown and the poop are the only emoji, kept for their colors. No image or icon files. The one exception is the `Lane` component, the court's open floor: Astryx has no red line and no ball, so those three elements are positioned with inline `style`. Keep any such styling inside `Lane`.
 - The page is written with `htm` templates, so there is no JSX. Astryx is built for React 19 and loads through `esm.sh`. Look up a component's props with `npx astryx component <Name>` in a scratch folder that has `@astryxdesign/core` and `@astryxdesign/cli` installed.
 - The scoring rules stay in the `<script id="scoring">` block as plain functions with no imports. The tests run that block as it is.
 - Tests cover the scoring rules only. Check anything else in a browser at 360px and 390px wide, in light and dark.
@@ -67,7 +67,7 @@ The owner wants the page to keep this layout, top to bottom:
 
 1. The title, with buttons for the sheet, the WhatsApp group, and the deployed commit on GitHub.
 2. The day with its arrows, then undo, redo (only when there is something to redo), reshuffle, and the read-only eye.
-3. The court: a teal card with a side at each end, two lines between them, big names, and a trophy at the outer edge of each side. A trophy records that side's win.
+3. The court: a green card with a side at each end, big names, and a trophy at the outer edge of each side. A trophy records that side's win. A red line separates the two sides, and a shiny ball rallies between them, bouncing off the walls and cycling through green, blue, purple, pink, red, and black. With three sides the names stack on the left and the line and ball are on the open floor to the right. The ball stands still for someone who asks for reduced motion.
 4. The Out row: who is sitting, and the hint to tap names to swap.
 5. The players: each name checks that player in or out, and the cup beside it sits them out or brings them back.
 6. Dinner: arrows close around the place's name, with the cuisine in dim parentheses, and a pencil that opens the `Restaurants` tab.

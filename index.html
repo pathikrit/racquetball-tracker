@@ -26,6 +26,7 @@
           "htm": "https://esm.sh/htm@3.1.1",
           "swr": "https://esm.sh/swr@2.5.1?external=react",
           "luxon": "https://esm.sh/luxon@3.7.2",
+          "motion/react": "https://esm.sh/motion@14.14.0/react?external=react,react-dom",
           "lodash-es": "https://esm.sh/lodash-es@4.18.1",
           "papaparse": "https://esm.sh/papaparse@5.7.1",
           "@astryxdesign/core/": "https://esm.sh/*@astryxdesign/core@0.7.17/",
@@ -117,6 +118,7 @@
       import useSWR from 'swr';
       import Papa from 'papaparse';
       import { DateTime } from 'luxon';
+      import { motion, useReducedMotion } from 'motion/react';
       import { countBy, findLastIndex, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
       import { Theme } from '@astryxdesign/core/theme';
       import { neutralTheme } from '@astryxdesign/theme-neutral/built';
@@ -127,7 +129,6 @@
       import { Center } from '@astryxdesign/core/Center';
       import { Collapsible } from '@astryxdesign/core/Collapsible';
       import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-      import { Divider } from '@astryxdesign/core/Divider';
       import { Heading } from '@astryxdesign/core/Heading';
       import { HStack } from '@astryxdesign/core/HStack';
       import { IconButton } from '@astryxdesign/core/IconButton';
@@ -267,6 +268,33 @@
         return html`<${Badge} label=${`${name} ${signed(score)}`.trim()} icon=${icon} variant=${variant} />`;
       }
 
+      // The court's lane is the one place with inline styles: Astryx has no red line and no ball.
+      const BALL = 12;
+      const BALL_COLORS = ['#2eba62', '#367ee8', '#8a56de', '#e862ae', '#dc383e', '#0e0e12'];
+      const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
+
+      /**
+       * The open floor: a red line down the middle, and a ball that rallies across it and changes
+       * color. It lies between two sides. Three sides stack on the left and the floor is on the right.
+       */
+      function Lane() {
+        const still = useReducedMotion();
+        const bounce = (duration) => ({ duration, repeat: Infinity, repeatType: 'mirror', ease: 'linear' });
+        const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
+        return html`
+          <div style=${{ position: 'relative', flex: 1, alignSelf: 'stretch', minWidth: 3 * BALL }}>
+            <div style=${{ position: 'absolute', insetBlock: 0, left: '50%', width: 2, background: '#d6453d' }} />
+            <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
+              <${motion.div}
+                style=${{ position: 'absolute', left: '30%', top: '40%', width: BALL, height: BALL, borderRadius: '50%', backgroundColor: BALL_COLORS[0], backgroundImage: BALL_SHINE }}
+                animate=${still ? undefined : { left: ['0%', '100%'], top: ['0%', '100%'], backgroundColor: colors }}
+                transition=${{ left: bounce(0.9), top: bounce(1.37), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
+              />
+            </div>
+          </div>
+        `;
+      }
+
       /** The court, the players sitting out, and the check-in row. */
       function Lineup({ roster, sides, bench, history, stars, canEdit, onChange, onWin, onCheckIn }) {
         const [picked, setPicked] = useState(null);
@@ -299,42 +327,38 @@
                 <//>
               `
             : html`<span key=${name}>${text}</span>`;
-        const team = (side, i) => {
+        // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
+        const team = (side, i, first = i === 0, padding = 2) => {
           const trophy =
             canEdit &&
             html`
               <${IconButton} label=${`${side.join(' + ')} won`} icon=${fa('trophy')} variant="ghost" size="lg" onClick=${() => (setPicked(null), onWin(i))} />
             `;
           return html`
-            <${HStack} gap=${1} vAlign="center">
-              ${i === 0 && trophy}
+            <${HStack} key=${i} gap=${1} vAlign="center" padding=${padding}>
+              ${first && trophy}
               <${VStack} gap=${0} hAlign="center">
                 ${side.map((name) => player(name, 'lg', html`<${Text} size="2xl" weight="bold">${name}<//>`))}
               <//>
-              ${i > 0 && trophy}
+              ${first || trophy}
             <//>
           `;
         };
-        const line = html`<${Divider} orientation="vertical" variant="strong" />`;
         const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here below' : 'Nobody is checked in';
         return html`
           <${VStack} gap=${3}>
-            <${Card} variant="teal" padding=${2}>
-              ${sides.length < 2 && html`<${Center} minHeight=${88}><${Text} color="secondary">${empty}<//><//>`}
-              ${sides.length === 2 &&
-              html`
-                <${HStack} gap=${2} vAlign="stretch" hAlign="between">
-                  ${team(sides[0], 0)}
-                  <${HStack} gap=${4} vAlign="stretch">${line}${line}<//>
-                  ${team(sides[1], 1)}
-                <//>
-              `}
-              ${sides.length === 3 &&
-              html`
-                <${HStack} gap=${1} vAlign="stretch" hAlign="between">
-                  ${team(sides[0], 0)} ${line} ${team(sides[1], 1)} ${line} ${team(sides[2], 2)}
-                <//>
-              `}
+            <${Card} variant="green" padding=${0}>
+              ${sides.length < 2
+                ? html`<${Center} minHeight=${104}><${Text} color="secondary">${empty}<//><//>`
+                : html`
+                    <${HStack} vAlign="stretch" minHeight=${104}>
+                      ${sides.length === 2
+                        ? team(sides[0], 0)
+                        : html`<${VStack} padding=${2} vAlign="center">${sides.map((side, i) => team(side, i, true, 0))}<//>`}
+                      <${Lane} />
+                      ${sides.length === 2 && team(sides[1], 1)}
+                    <//>
+                  `}
             <//>
             ${canEdit &&
             here.length > 1 &&
