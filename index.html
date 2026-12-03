@@ -349,7 +349,7 @@
             ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onChange(swapped(name, other)) })),
           ];
           const trigger = (props) => html`<button type="button" aria-label=${`${name}: sit out or swap`} ...${props}>${text}</button>`;
-          return tip(`Sit ${name} out or swap`, html`<${DropdownMenu} renderTrigger=${trigger} items=${items} menuWidth=${170} />`, name);
+          return html`<${DropdownMenu} key=${name} renderTrigger=${trigger} items=${items} menuWidth=${170} />`;
         };
         // A side: its names with the trophy on the outside. `first` puts the trophy before the names.
         const team = (side, i, first = i === 0, padding = 2) => {
