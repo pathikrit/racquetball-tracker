@@ -383,9 +383,9 @@
             ${canEdit &&
             bench.length > 0 &&
             html`
-              <${HStack} gap=${1} vAlign="center" wrap="wrap">
-                <${Text} color="secondary">Out<//>
-                ${bench.map((name) => html`<${Text} key=${name}>${name}<//>`)}
+              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
+                <${Text} color="secondary">Out:<//>
+                <${Text}>${bench.join(', ')}<//>
               <//>
             `}
             ${canEdit &&
