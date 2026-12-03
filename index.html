@@ -47,9 +47,11 @@
   <body>
     <div id="root"></div>
 
-    <script id="scoring">
-      // The scoring rules: plain functions with no page or network access.
-      // tests/scoring.test.mjs runs this block as it is.
+    <script id="rules">
+      // The rules for scoring, the lineup, and dinner: plain functions with no imports and no page or
+      // network access, so tests/rules.test.mjs can run this block as it is.
+
+      // ---- Scoring ----
 
       /** Singles, Doubles or Triples, from the sides of a match. */
       const gameOf = (sides) => (sides.length === 3 ? 'Triples' : sides[0].length === 2 ? 'Doubles' : 'Singles');
@@ -114,6 +116,90 @@
 
       /** `+4`, `-2`, `0`, `-1.5`. */
       const signed = (points) => (points > 0 ? '+' : '') + Math.round(points * 10) / 10;
+
+      // ---- The lineup ----
+
+      const MAX_ON_COURT = 4;
+      const teamKey = (team) => [...team].sort().join('+');
+      /** How many times each item is in a list. */
+      const tally = (items) => items.reduce((n, item) => ({ ...n, [item]: (n[item] || 0) + 1 }), {});
+      /** A copy in order of `rank`, a list of numbers compared in turn, lowest first. Equal ranks fall to chance. */
+      const ordered = (items, rank) => {
+        const ranks = new Map(items.map((item) => [item, [...rank(item), Math.random()]]));
+        return [...items].sort((x, y) => ranks.get(x).map((r, i) => r - ranks.get(y)[i]).find(Boolean) ?? 0);
+      };
+
+      /**
+       * Sides for the players on court. Two play singles and three play triples. Four play doubles in
+       * the pairing used least today, and never as a team in `not` or as the pair that just won.
+       */
+      const split = (court, history, not = []) => {
+        if (court.length !== 4) return court.map((p) => [p]);
+        const [a, b, c, d] = ordered(court, () => []);
+        const last = history.at(-1);
+        const banned = [...not, last?.game === 'Doubles' && teamKey(last.sides[last.win])];
+        const pairs = tally(history.filter((m) => m.game === 'Doubles').flatMap((m) => m.sides.map(teamKey)));
+        const allowed = [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].filter((sides) => !sides.some((team) => banned.includes(teamKey(team))));
+        return ordered(allowed, (sides) => [(pairs[teamKey(sides[0])] || 0) + (pairs[teamKey(sides[1])] || 0)])[0];
+      };
+
+      /**
+       * The lineup for the players who are `here`: who plays, in which sides, and who waits. Every
+       * change to the lineup goes through this, so one order decides who gets a place:
+       *
+       * 1. Whoever is on the court now, in `sides`. A game in progress is not disturbed.
+       * 2. `first`: a player being swapped in, or one who just arrived.
+       * 3. The winners of the last match, then whoever did not play it, then its losers.
+       * 4. Whoever has played least today.
+       *
+       * The first four play and the rest wait. `out` wait whatever the order says. While the number
+       * on the court stays the same, each newcomer takes the place of someone who left. When it
+       * changes, the court is split again. After a win `sides` is left out, so 3 and 4 decide.
+       */
+      const plan = (here, history, { sides = [], first = [], out = [] } = {}) => {
+        const last = history.at(-1);
+        const now = sides.flat();
+        const played = tally(history.flatMap((m) => m.sides.flat()));
+        const rotation = (p) => (last?.sides[last.win].includes(p) ? 0 : last?.sides.flat().includes(p) ? 2 : 1);
+        const claim = (p) => [!now.includes(p), !first.includes(p), rotation(p), played[p] || 0];
+        const turn = ordered(here.filter((p) => !out.includes(p)), claim);
+        const court = turn.slice(0, MAX_ON_COURT);
+        const left = now.filter((p) => !court.includes(p));
+        const came = court.filter((p) => !now.includes(p));
+        const seated = court.length === now.length ? sides.map((side) => side.map((p) => came[left.indexOf(p)] ?? p)) : split(court, history);
+        return { sides: seated, bench: [...turn.slice(MAX_ON_COURT), ...out] };
+      };
+
+      // ---- Dinner ----
+
+      /** A preference of `-Doug, -Nate` makes a place an option only when Doug and Nate are both out. */
+      const isOpen = (place, here) => {
+        const out = [...place.preferences.matchAll(/-\s*([^,;]+)/g)].map((m) => m[1].trim());
+        return !out.length || (!!here.length && out.every((name) => !here.includes(name)));
+      };
+
+      /**
+       * The place for the last of `days`, a list of who was there on each game day. Each day takes
+       * the next cuisine in tab order, places that share a cuisine take turns, and a cuisine with
+       * no open place is skipped.
+       */
+      const dinner = (places, days) => {
+        const cuisines = [...new Set(places.map((p) => p.cuisine))];
+        const used = {};
+        let at = 0;
+        let pick;
+        for (const here of days) {
+          for (let tries = 0; tries < cuisines.length; tries++) {
+            const cuisine = cuisines[at++ % cuisines.length];
+            const open = places.filter((p) => p.cuisine === cuisine && isOpen(p, here));
+            if (!open.length) continue;
+            used[cuisine] = (used[cuisine] || 0) + 1;
+            pick = open[(used[cuisine] - 1) % open.length];
+            break;
+          }
+        }
+        return pick;
+      };
     </script>
 
     <script type="module">
@@ -124,7 +210,7 @@
       import Papa from 'papaparse';
       import { DateTime } from 'luxon';
       import { motion, useReducedMotion } from 'motion/react';
-      import { countBy, findLastIndex, groupBy, maxBy, minBy, orderBy, shuffle, sumBy, uniq, without } from 'lodash-es';
+      import { findLastIndex, groupBy, maxBy, orderBy, uniq, without } from 'lodash-es';
       import { Theme } from '@astryxdesign/core/theme';
       import { neutralTheme } from '@astryxdesign/theme-neutral/built';
       import { AlertDialog } from '@astryxdesign/core/AlertDialog';
@@ -162,7 +248,6 @@
       const COMMIT = '__GIT_SHA__'; // `npm run site` writes the commit here.
       const ZONE = 'America/New_York';
       const TABS = ['Players', 'Matches', 'Scoring', 'Restaurants'];
-      const MAX_ON_COURT = 4;
       const GOLD = '#f2b10c'; // The trophy.
       // What a player can be today, and the color of their box.
       const STATES = { Present: 'blue', Resting: 'orange', Absent: 'gray' };
@@ -200,85 +285,11 @@
         return sent;
       };
 
-      // ---- The lineup ----
-
-      const teamKey = (team) => [...team].sort().join('+');
-
-      /**
-       * Sides for the players on court. Two play singles and three play triples. Four play doubles in
-       * the pairing used least today, and never as a team in `not` or as the pair that just won.
-       */
-      const split = (court, history, not = []) => {
-        if (court.length !== 4) return court.map((p) => [p]);
-        const [a, b, c, d] = shuffle(court);
-        const last = history.at(-1);
-        const banned = [...not, last?.game === 'Doubles' && teamKey(last.sides[last.win])];
-        const pairs = countBy(history.filter((m) => m.game === 'Doubles').flatMap((m) => m.sides.map(teamKey)));
-        return minBy(
-          [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].filter((sides) => !sides.some((team) => banned.includes(teamKey(team)))),
-          (sides) => sumBy(sides, (team) => pairs[teamKey(team)] || 0),
-        );
-      };
-
-      /**
-       * The lineup for the players who are `here`: who plays, in which sides, and who waits. Every
-       * change to the lineup goes through this, so one order decides who gets a place:
-       *
-       * 1. Whoever is on the court now, in `sides`. A game in progress is not disturbed.
-       * 2. `first`: a player being swapped in, or one who just arrived.
-       * 3. The winners of the last match, then whoever did not play it, then its losers.
-       * 4. Whoever has played least today.
-       *
-       * The first four play and the rest wait. `out` wait whatever the order says. While the number
-       * on the court stays the same, each newcomer takes the place of someone who left. When it
-       * changes, the court is split again. After a win `sides` is left out, so 3 and 4 decide.
-       */
-      const plan = (here, history, { sides = [], first = [], out = [] } = {}) => {
-        const last = history.at(-1);
-        const now = sides.flat();
-        const played = countBy(history.flatMap((m) => m.sides.flat()));
-        const rotation = (p) => (last?.sides[last.win].includes(p) ? 0 : last?.sides.flat().includes(p) ? 2 : 1);
-        const turn = orderBy(shuffle(without(here, ...out)), [(p) => !now.includes(p), (p) => !first.includes(p), rotation, (p) => played[p] || 0]);
-        const court = turn.slice(0, MAX_ON_COURT);
-        const [left, came] = [without(now, ...court), without(court, ...now)];
-        const seated = court.length === now.length ? sides.map((side) => side.map((p) => came[left.indexOf(p)] ?? p)) : split(court, history);
-        return { sides: seated, bench: [...turn.slice(MAX_ON_COURT), ...out] };
-      };
-
-      // ---- Dinner ----
-
-      /** A preference of `-Doug, -Nate` makes a place an option only when Doug and Nate are both out. */
-      const isOpen = (place, here) => {
-        const out = [...place.preferences.matchAll(/-\s*([^,;]+)/g)].map((m) => m[1].trim());
-        return !out.length || (!!here.length && out.every((name) => !here.includes(name)));
-      };
-
-      /**
-       * The place for the last of `days`, a list of who was there on each game day. Each day takes
-       * the next cuisine in tab order, places that share a cuisine take turns, and a cuisine with
-       * no open place is skipped.
-       */
-      const dinner = (places, days) => {
-        const cuisines = uniq(places.map((p) => p.cuisine));
-        const used = {};
-        let at = 0;
-        let pick;
-        for (const here of days) {
-          for (let tries = 0; tries < cuisines.length; tries++) {
-            const cuisine = cuisines[at++ % cuisines.length];
-            const open = places.filter((p) => p.cuisine === cuisine && isOpen(p, here));
-            if (!open.length) continue;
-            used[cuisine] = (used[cuisine] || 0) + 1;
-            pick = open[(used[cuisine] - 1) % open.length];
-            break;
-          }
-        }
-        return pick;
-      };
-
       // ---- The page ----
 
       const playersIn = (matches) => uniq(matches.flatMap((m) => m.sides.flat()));
+      /** True on a phone. There, text and buttons are a size smaller and a row that cannot fit breaks in a chosen place. */
+      const useNarrow = () => useMediaQuery('(max-width: 599px)');
       const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, dd-LLL-yy');
       /** `1 match`, `5 matches`, `3 days`. */
       const count = (n, one) => `${n} ${one}${n === 1 ? '' : one === 'match' ? 'es' : 's'}`;
@@ -330,33 +341,36 @@
       const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
       const RED = '#d6453d';
       // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
-      // The length fills the card. The width is squeezed to the height of three sides, each a 40px trophy, so the page stays short.
-      const FLOOR = 3 * 40 + 16;
-      const COURT = { length: 40, width: 20 };
-      const along = (feet) => `${(100 * feet) / COURT.length}%`; // From the front wall.
-      const across = (feet) => `${(100 * feet) / COURT.width}%`; // From a side wall.
+      // The lines are drawn right of the names, so a name never runs over one. That part is the 25 feet from the receiving line
+      // to the front wall, each line at its true share of it. The back court is as wide as the names need.
+      const along = (feet) => `${(100 * feet) / 25}%`; // From the front wall.
+      const across = (feet) => `${(100 * feet) / 20}%`; // From a side wall.
       // The receiving line is broken: 21 inches out from each wall, then 6-inch lines 6 inches apart.
       const solid = `linear-gradient(${RED} 0 0)`;
       const BROKEN = `${solid} top / 100% ${across(1.75)} no-repeat, ${solid} bottom / 100% ${across(1.75)} no-repeat, repeating-linear-gradient(#0000 0 ${across(0.25)}, ${RED} 0 ${across(0.75)}, #0000 0 ${across(1)})`;
 
       /**
-       * The court's floor with `children` on top. Each line is at its true share of the length or the width. The short line is halfway, the service line
-       * 5 feet in front of it, and the receiving line 5 feet behind it. In the service zone between the
-       * first two, a line 18 inches from each side wall marks a doubles box and one 3 feet from each wall
-       * marks a drive serve. A ball rallies across the floor and changes color.
+       * The court's floor: `children`, the sides, on the left and the lines on the right. The receiving
+       * line is 25 feet from the front wall, the short line 20, and the service line 15. In the service
+       * zone between the last two, a line 18 inches from each side wall marks a doubles box and one
+       * 3 feet from each wall marks a drive serve. A ball rallies across the whole floor, under the
+       * names, and changes color.
        */
       function Floor({ children }) {
         const still = useReducedMotion();
         const bounce = (duration) => ({ duration, repeat: Infinity, repeatType: 'mirror', ease: 'linear' });
         const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
         const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
-        const zone = { left: along(20), right: along(15), height: 2 };
+        const zone = { right: along(15), width: along(5), height: 2 };
         return html`
-          <div style=${{ position: 'relative', display: 'grid', minHeight: FLOOR }}>
-            ${line({ insetBlock: 0, left: along(20), width: 2 })}
-            ${line({ insetBlock: 0, right: along(15), width: 2 })}
-            ${line({ insetBlock: 0, left: along(15), width: 2, background: BROKEN })}
-            ${[1.5, 3].flatMap((feet) => [line({ ...zone, top: across(feet) }, feet), line({ ...zone, bottom: across(feet) }, -feet)])}
+          <div style=${{ position: 'relative', display: 'flex' }}>
+            <div style=${{ position: 'relative', zIndex: 1 }}>${children}</div>
+            <div style=${{ position: 'relative', flex: 1, minWidth: 5 * BALL }}>
+              ${line({ insetBlock: 0, left: 0, width: 2, background: BROKEN })}
+              ${line({ insetBlock: 0, right: along(20), width: 2 })}
+              ${line({ insetBlock: 0, right: along(15), width: 2 })}
+              ${[1.5, 3].flatMap((feet) => [line({ ...zone, top: across(feet) }, feet), line({ ...zone, bottom: across(feet) }, -feet)])}
+            </div>
             <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
               <${motion.div}
                 style=${{ position: 'absolute', left: '55%', top: '40%', width: BALL, height: BALL, borderRadius: '50%', backgroundColor: BALL_COLORS[0], backgroundImage: BALL_SHINE }}
@@ -364,7 +378,6 @@
                 transition=${{ left: bounce(1.7), top: bounce(1.13), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
               />
             </div>
-            <div style=${{ position: 'relative', display: 'grid' }}>${children}</div>
           </div>
         `;
       }
@@ -373,11 +386,13 @@
       function Lineup({ roster, sides, bench, resting, stars, canEdit, onWin, onState, onSit }) {
         const court = sides.flat();
         const here = [...court, ...bench];
+        // On a phone the names and trophies are a size smaller. `tall` fits three sides, so the court is one height for every game.
+        const [size, trophy, tall] = useNarrow() ? ['xl', 'md', 3 * 32 + 16] : ['2xl', 'lg', 3 * 40 + 16];
         // Every player's box is as wide as the longest name needs.
         const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
         // A name on the court opens a menu: sit out and wait, sit out and rest, or trade places with someone who is waiting.
         const player = (name) => {
-          const text = html`<${Text} key=${name} size="2xl" weight="bold">${name}<//>`;
+          const text = html`<${Text} key=${name} size=${size} weight="bold" textWrap="nowrap">${name}<//>`;
           return !canEdit
             ? text
             : menu(name, `${name}: sit out or swap`, text, [
@@ -389,8 +404,8 @@
         // A side is one line: its trophy, then its names with a plus between them.
         const team = (side, i) => html`
           <${HStack} key=${i} gap=${1} vAlign="center">
-            ${canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: 'lg', onClick: () => onWin(i) })}
-            ${side.flatMap((name, at) => [at > 0 && html`<${Text} key=${at} size="2xl" color="secondary">+<//>`, player(name)])}
+            ${canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: trophy, onClick: () => onWin(i) })}
+            ${side.flatMap((name, at) => [at > 0 && html`<${Text} key=${at} size=${size} color="secondary">+<//>`, player(name)])}
           <//>
         `;
         const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here above' : 'Nobody is checked in';
@@ -427,9 +442,9 @@
             ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">${fa('person-walking-arrow-right')} Out:<//><${Text}>${bench.join(', ')}<//><//>`}
             <${Card} variant="green" padding=${0}>
               <${Floor}>
-                ${sides.length < 2
-                  ? html`<${Center}><${Text} color="secondary">${empty}<//><//>`
-                  : html`<${VStack} padding=${2} vAlign="between" hAlign="start">${sides.map(team)}<//>`}
+                <${VStack} padding=${2} vAlign=${sides.length < 2 ? 'center' : 'between'} hAlign="start" minHeight=${tall}>
+                  ${sides.length < 2 ? html`<${Text} color="secondary">${empty}<//>` : sides.map(team)}
+                <//>
               <//>
             <//>
           <//>
@@ -459,6 +474,7 @@
 
       function Dinner({ places, days, canEdit }) {
         const [shift, setShift] = useState(0);
+        const narrow = useNarrow();
         const open = places.filter((p) => isOpen(p, days.at(-1)));
         const first = open.indexOf(dinner(places, days));
         const place = open[(((first + shift) % open.length) + open.length) % open.length];
@@ -471,16 +487,21 @@
         if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        // The arrows stay put while stepping: the middle is as wide as the longest place needs, and narrower only on a small screen.
+        // The arrows stay put while stepping. On a phone the row fills the line, so they are at its ends, and
+        // the parentheses drop under the name when both do not fit. Otherwise the middle is as wide as the longest place needs.
         const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
-        const width = `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
+        const width = narrow ? '100%' : `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
+        // On a phone the buttons that change something go under the row. The eye, alone in read-only mode, fits beside it: 36px is the eye and its gap.
+        const row = narrow ? (canEdit ? '100%' : 'calc(100% - 36px)') : undefined;
         return html`
-          <${HStack} gap=${1} vAlign="center" maxWidth="100%">
+          <${HStack} gap=${1} vAlign="center" maxWidth="100%" width=${row}>
             ${nav('Previous restaurant', 'chevron-left', open.length < 2, () => setShift(shift - 1))}
-            <${HStack} gap=${1} vAlign="center" hAlign="center" width=${width} isScrollable>
-              ${fa('utensils')}
-              <${Text} textWrap="nowrap">
-                ${tip(`Open ${place.name} on Google Maps`, html`<${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>`)}
+            <${HStack} gap=${narrow ? 0 : 1} vAlign="center" hAlign="center" width=${width} wrap=${narrow ? 'wrap' : 'nowrap'} isScrollable>
+              <${HStack} gap=${1} vAlign="center" paddingInline=${0.5}>
+                ${fa('utensils')}
+                <${Text} textWrap="nowrap">
+                  ${tip(`Open ${place.name} on Google Maps`, html`<${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>`)}
+                <//>
               <//>
               <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             <//>
@@ -549,7 +570,7 @@
         const [back, setBack] = useState(0);
         const [sort, setSort] = useState({ key: 'score', down: true });
         // On a narrow screen every record has its percent on a second line, so the boxes in a column are one size.
-        const Record = useMediaQuery('(max-width: 599px)') ? VStack : HStack;
+        const Record = useNarrow() ? VStack : HStack;
         const [unit, key, label] = { year: ['years', 'yyyy', 'yyyy'], month: ['months', 'yyyy-MM', 'LLL yyyy'] }[scope] ?? [];
         const period = unit ? DateTime.fromISO(today).minus({ [unit]: back }) : null;
         const prefix = period?.toFormat(key) ?? '';
@@ -564,23 +585,17 @@
         const rate = (r, game) => (r[game].played ? r[game].wins / r[game].played : null);
         const value = (r) => (sort.key === 'score' ? r.score : rate(r, sort.key));
         const sorted = orderBy(rows, [(r) => value(r) == null, value], ['asc', sort.down ? 'desc' : 'asc']);
-        const head = (key, label) => {
-          const link = html`
+        const head = (key, label) =>
+          tip(`Sort by ${label}`, html`
             <${Link} label=${`Sort by ${label}`} color="secondary" type="supporting" onClick=${() => setSort({ key, down: sort.key !== key || !sort.down })}>
               <${HStack} gap=${0.5} vAlign="center" hAlign="end" wrap="wrap">
                 <${Text} type="supporting" color="secondary" textWrap="nowrap">${label}<//>
                 ${sort.key === key && fa(sort.down ? 'arrow-down' : 'arrow-up')}
               <//>
             <//>
-          `;
-          return tip(`Sort by ${label}`, link);
-        };
-        const player = (r) => html`
-          <${HStack} gap=${0.5} vAlign="center">
-            <${Text} weight="bold" textWrap="nowrap">${r.player}<//>
-            ${mark(r.player, stars)}
-          <//>
-        `;
+          `);
+        const player = (r) => html`<${HStack} gap=${0.5} vAlign="center"><${Text} weight="bold" textWrap="nowrap">${r.player}<//>${mark(r.player, stars)}<//>`;
+        const score = (r) => html`<${HStack} hAlign="end" style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>`;
         // An even player wins a third of triples and half of anything else. The total counts as a half too.
         const even = (game) => (game === 'Triples' ? 1 / 3 : 1 / 2);
         const record = (game) => (r) =>
@@ -596,15 +611,8 @@
         const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'end' });
         const columns = [
           { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(66), align: 'start', renderCell: player },
-          ...Object.entries({ Singles: 56, Doubles: 60, Triples: 56, Total: 56 }).map(([game, width]) => ({
-            key: game,
-            header: head(game, game),
-            ...wide(width),
-            renderCell: record(game),
-          })),
-          { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: (r) => html`
-              <${HStack} hAlign="end" style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
-            ` },
+          ...Object.entries({ Singles: 56, Doubles: 60, Triples: 56, Total: 56 }).map(([game, width]) => ({ key: game, header: head(game, game), ...wide(width), renderCell: record(game) })),
+          { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: score },
         ];
         return html`
           <${VStack} gap=${2}>
@@ -699,11 +707,11 @@
         const places = data.Restaurants.map(([name, cuisine, preferences = '', where = '']) => ({ name, cuisine, preferences, where }));
         const roster = data.Players.map(([name]) => name).filter(Boolean);
         // A status stays until someone changes it, so a new day starts with the last lineup.
-        const status = Object.fromEntries(data.Players.map(([name, status = '']) => [name, status]));
-        const sides = [1, 2, 3].map((n) => roster.filter((p) => status[p] === `Side ${n}`)).filter((side) => side.length);
-        const bench = roster.filter((p) => status[p] === 'Bench');
+        const having = (status) => data.Players.filter((row) => (row[1] ?? '') === status).map(([name]) => name);
+        const sides = [1, 2, 3].map((n) => having(`Side ${n}`)).filter((side) => side.length);
+        const bench = having('Bench');
         // Resting players are here but take no turn until they choose to play again.
-        const resting = roster.filter((p) => status[p] === 'Rest');
+        const resting = having('Rest');
         const here = [...sides.flat(), ...bench];
         const byDate = groupBy(matches, 'date');
         const dayMatches = byDate[today] ?? [];

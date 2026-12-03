@@ -5,7 +5,7 @@
 ## Development
 
 ```sh
-npm test      # scoring tests
+npm test      # tests for the rules
 npm run dev   # local page that reloads on save
 npm run site  # build _site/ for GitHub Pages
 ```
