@@ -269,10 +269,28 @@
       const button = (label, icon, props) => html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="secondary" ...${props} />`;
       const link = (label, icon, href) => button(label, icon, { href, target: '_blank', rel: 'noopener' });
 
-      /** A score as a badge: green for a gain, red for a loss, yellow for zero. */
-      function Points({ score, name = '', icon }) {
-        const variant = score > 0 ? 'success' : score < 0 ? 'error' : 'warning';
-        return html`<${Badge} label=${`${name} ${signed(score)}`.trim()} icon=${icon} variant=${variant} />`;
+      /**
+       * The tint behind a number: red at 0, yellow at a half, green at 1. Every colored number on the page uses it.
+       * Astryx has no color scale, so this is inline style, like the court's floor.
+       */
+      const shade = (at) => ({ background: `hsl(${Math.round(120 * at)} 80% 45% / 0.3)`, borderRadius: 6, padding: '2px 6px' });
+      /** Where a win rate sits when `even`, the rate an even player would have, is the middle. */
+      const against = (rate, even) => (rate <= even ? rate / even / 2 : 0.5 + (rate - even) / (1 - even) / 2);
+      /** Where a score sits by rank among `scores`: zero is the middle, the best gain is 1 and the worst loss is 0. */
+      const ranked = (score, scores) => {
+        const side = scores.filter((other) => other && other > 0 === score > 0);
+        const share = side.filter((other) => Math.abs(other) <= Math.abs(score)).length / (side.length || 1);
+        return 0.5 + (Math.sign(score) * share) / 2;
+      };
+
+      /** A score as a tag, tinted by its rank among `scores`. Alone, a gain is green, a loss red, and zero yellow. */
+      function Points({ score, scores = [score], name = '', icon }) {
+        return html`
+          <${HStack} gap=${0.5} vAlign="center" style=${shade(ranked(score, scores))}>
+            ${icon}
+            <${Text} type="supporting" textWrap="nowrap" hasTabularNumbers>${`${name} ${signed(score)}`.trim()}<//>
+          <//>
+        `;
       }
 
       // The court's lane is the one place with inline styles: Astryx has no red line and no ball.
@@ -481,7 +499,7 @@
               <${Text} color="secondary">${matches.length} ${matches.length === 1 ? 'match' : 'matches'}<//>
             <//>
             <${HStack} gap=${1} wrap="wrap">
-              ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} name=${r.player} icon=${mark(r.player, stars)} />`)}
+              ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
             <//>
           <//>
         `;
@@ -518,20 +536,6 @@
         `;
       }
 
-      /**
-       * The tint behind a number in the stats table: red at 0, yellow at a half, green at 1.
-       * Astryx has no color scale, so this is inline style, like the court's floor.
-       */
-      const shade = (at) => ({ background: `hsl(${Math.round(120 * at)} 80% 45% / 0.3)`, borderRadius: 6, padding: '2px 6px', marginInline: -6 });
-      /** Where a win rate sits when `even`, the rate an even player would have, is the middle. */
-      const against = (rate, even) => (rate <= even ? rate / even / 2 : 0.5 + (rate - even) / (1 - even) / 2);
-      /** Where a score sits by rank: zero is the middle, the best gain is 1 and the worst loss is 0. */
-      const ranked = (score, scores) => {
-        const side = scores.filter((other) => other && other > 0 === score > 0);
-        const share = side.filter((other) => Math.abs(other) <= Math.abs(score)).length / (side.length || 1);
-        return 0.5 + (Math.sign(score) * share) / 2;
-      };
-
       function Stats({ matches, table, today, day, canEdit, onInfo, onWinner, onDelete }) {
         const [scope, setScope] = useState('all');
         const [back, setBack] = useState(0);
@@ -567,7 +571,7 @@
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${shade(against(rate(r, game), even(game)))}>
+                <${HStack} gap=${0.5} hAlign="end" vAlign="center" wrap="wrap" style=${{ ...shade(against(rate(r, game), even(game))), marginInline: -6 }}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
@@ -584,7 +588,7 @@
             renderCell: record(game),
           })),
           { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: (r) => html`
-              <${HStack} hAlign="end" style=${shade(ranked(r.score, scores))}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
+              <${HStack} hAlign="end" style=${{ ...shade(ranked(r.score, scores)), marginInline: -6 }}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>
             ` },
         ];
         const arrow = (label, icon, isDisabled, to) => button(label, icon, { size: 'sm', isDisabled, onClick: () => setBack(to) });
