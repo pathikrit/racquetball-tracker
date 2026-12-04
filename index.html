@@ -229,6 +229,7 @@
       import { Badge } from '@astryxdesign/core/Badge';
       import { Banner } from '@astryxdesign/core/Banner';
       import { Card } from '@astryxdesign/core/Card';
+      import { ClickableCard } from '@astryxdesign/core/ClickableCard';
       import { Center } from '@astryxdesign/core/Center';
       import { Collapsible } from '@astryxdesign/core/Collapsible';
       import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
@@ -635,17 +636,20 @@
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const veto = dislike.length > 0 && `${dislike.join(', ')} ${dislike.length > 1 ? "don't" : "doesn't"} like`;
         const note = [place.cuisine, hours(closes, Date.now()), veto].filter(Boolean).join('; ');
-        return html`
-          <${Card} variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
+        // The whole card is the link to the map.
+        const label = `Open ${place.name} in Google Maps`;
+        const card = html`
+          <${ClickableCard} label=${label} href=${map} target="_blank" variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
             <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
               <${VStack} gap=${0}>
-                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
+                <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
                 <${Text} type="supporting" color="secondary">${note}<//>
               <//>
               ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
             <//>
           <//>
         `;
+        return tip(label, card);
       }
 
       /**
