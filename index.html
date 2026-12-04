@@ -229,6 +229,7 @@
       import { Badge } from '@astryxdesign/core/Badge';
       import { Banner } from '@astryxdesign/core/Banner';
       import { Card } from '@astryxdesign/core/Card';
+      import { ClickableCard } from '@astryxdesign/core/ClickableCard';
       import { Center } from '@astryxdesign/core/Center';
       import { Collapsible } from '@astryxdesign/core/Collapsible';
       import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
@@ -634,18 +635,39 @@
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const veto = dislike.length > 0 && `${dislike.join(', ')} ${dislike.length > 1 ? "don't" : "doesn't"} like`;
-        const note = [place.cuisine, hours(closes, Date.now()), veto].filter(Boolean).join('; ');
-        return html`
-          <${Card} variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
-            <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
+        const note = [hours(closes, Date.now()), veto].filter(Boolean).join('; ');
+        // WhatsApp cannot be opened on one group, so this opens it with the message written and the chats to pick from.
+        const message = `Dinner tonight: ${place.name}${place.cuisine ? ` (${place.cuisine})` : ''} ${map}`;
+        // There is no link that sends a place to a car. The phone's own share sheet lists the Tesla app, which
+        // sends what it is given to the car as a destination. Closing the sheet without choosing is not an error.
+        const toast = useToast();
+        const toCar = () =>
+          navigator.share
+            ? navigator.share({ title: place.name, text: place.name, url: map }).catch(() => {})
+            : toast({ body: 'This browser cannot share. Open the page on a phone to send a place to a Tesla.', type: 'error', isAutoHide: true });
+        // The whole card is the link to the map. Its buttons do their own thing.
+        const label = `Open ${place.name} in Google Maps`;
+        const card = html`
+          <${ClickableCard} label=${label} href=${map} target="_blank" variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
+            <${HStack} gap=${1} vAlign="center" hAlign="between">
               <${VStack} gap=${0}>
-                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
-                <${Text} type="supporting" color="secondary">${note}<//>
+                <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                  <${Text}>
+                    <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
+                    ${place.cuisine && html`<${Text} size="sm" color="secondary">${` (${place.cuisine})`}<//>`}
+                  <//>
+                  ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
+                <//>
+                ${note && html`<${Text} type="supporting" color="secondary">${note}<//>`}
               <//>
-              ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
+              <${HStack} gap=${0.5} vAlign="center">
+                ${link(`Share ${place.name} on WhatsApp`, ['whatsapp', 'brands'], `https://wa.me/?text=${encodeURIComponent(message)}`, { size: 'sm' })}
+                ${button(`Send ${place.name} to a Tesla`, ['tesla', 'brands'], { variant: 'secondary', size: 'sm', onClick: toCar })}
+              <//>
             <//>
           <//>
         `;
+        return tip(label, card);
       }
 
       /**
@@ -666,9 +688,9 @@
         const rank = (place) => (place === pick ? 0 : isOpen(place, here) && !shut(place) ? 1 : 2);
         const listed = [...places].sort((a, b) => rank(a) - rank(b));
         return html`
-          <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info">
-            <${DialogHeader} title="Dinner tonight" onOpenChange=${onOpenChange} />
-            <div style=${{ maxHeight: '60vh', overflow: 'auto' }}>
+          <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info" maxHeight="95dvh">
+            <${DialogHeader} title="Dinner Tonight" onOpenChange=${onOpenChange} />
+            <div style=${{ maxHeight: '80dvh', overflow: 'auto' }}>
               <${VStack} gap=${1} padding=${4}>
                 ${listed.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
                 ${listed.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${rank(place) === 2} closes=${closing[place.where]} dislike=${objectors(place, here)} />`)}
@@ -697,7 +719,7 @@
         // before `beat`.
         const side = (names, points, weight) =>
           names.flatMap((name, at) => [
-            at > 0 && html`<${Text} key=${`and ${name}`} color="secondary">&<//>`,
+            at > 0 && html`<${Text} key=${`and ${name}`} color="secondary">+<//>`,
             html`<${Points} key=${name} score=${points[name]} name=${name} weight=${weight} />`,
           ]);
         const result = (m, i) => {
@@ -723,7 +745,7 @@
               html`
                 <${HStack} gap=${0.5}>
                   ${button('Change the winner', 'right-left', { onClick: () => onWinner(m, (m.win + 1) % m.sides.length) })}
-                  ${button('Delete this result', 'trash', { variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
+                  ${button('Delete this result', 'trash', { variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' + ')} beat ${losers.flat().join(' + ')}`) })}
                 <//>
               `}
             <//>
@@ -788,6 +810,10 @@
             : html`<${HStack} hAlign="center" vAlign="center" minHeight=${tall}><${Text} color="disabled">–<//><//>`;
         // Each column's share of the width is also its floor. Together the floors fit a 360px phone, inside the card's border.
         const BOX = 55; // The five number columns are one width, so their boxes are one size.
+        // A line before Singles and before Total sets the name, the three games, and the totals apart.
+        // Astryx draws a line between every column or none, so these two are a border on those cells.
+        const rule = (props, column) => (['Singles', 'Total'].includes(column.key) ? { ...props, htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, borderInlineStart: '1px solid var(--color-border-emphasized)' } } } : props);
+        const ruled = { transformHeaderCell: rule, transformBodyCell: rule };
         const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'center' });
         const columns = [
           { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(67), align: 'start', renderCell: player },
@@ -812,7 +838,7 @@
               `}
             <//>
             <${Card} padding=${0}>
-              <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
+              <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" plugins=${{ ruled }} emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
             <//>
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
@@ -831,7 +857,8 @@
       /** The points on the Scoring tab, as a table: each game, what a win pays, and what a loss costs. */
       function ScoreNote({ table, isOpen, onOpenChange }) {
         const shapes = { Singles: [['A'], ['B']], Triples: [['A'], ['B'], ['C']], Doubles: [['A', 'B'], ['C', 'D']] };
-        const rows = ['Singles', 'Triples', 'Doubles'].filter((game) => game in table).map((game) => {
+        // The game that pays its winner most is first.
+        const rows = orderBy(Object.keys(shapes).filter((game) => game in table), (game) => table[game], 'desc').map((game) => {
           const sides = shapes[game];
           const points = matchPoints({ sides, win: 0, game }, table);
           return { game, win: signed(points.A), loss: signed(points[sides.slice(1).flat()[0]]) };
@@ -844,7 +871,7 @@
         ];
         return html`
           <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
-            <${DialogHeader} title="Scoring table" onOpenChange=${onOpenChange} />
+            <${DialogHeader} title="Scoring Table" onOpenChange=${onOpenChange} />
             <${VStack} padding=${4}>
               <${Table} data=${rows} columns=${columns} idKey="game" density="compact" />
             <//>
@@ -943,9 +970,9 @@
         };
         const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
         const remove = (m, description) =>
-          setAsk({ title: 'Delete this result?', description, actionLabel: 'Delete', actionVariant: 'destructive', onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }) });
+          setAsk({ title: 'Delete This Result?', description, actionLabel: 'Delete', actionVariant: 'destructive', onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }) });
         const lock = (next) => (localStorage.setItem('locked', next ? '1' : '0'), setLocked(next));
-        const toggleLock = () => (locked ? setAsk({ title: 'Exit read-only mode?', actionLabel: 'Yes', onAction: () => lock(false) }) : lock(true));
+        const toggleLock = () => (locked ? setAsk({ title: 'Exit Read-Only Mode?', actionLabel: 'Yes', onAction: () => lock(false) }) : lock(true));
 
         return html`
           <${Center} axis="horizontal" paddingInline=${2} paddingBlock=${3}>
