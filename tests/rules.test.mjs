@@ -5,8 +5,8 @@ import { test } from 'node:test';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const block = /<script id="rules">([\s\S]*?)<\/script>/.exec(page)[1];
-const names = 'gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, shuffled, dinner';
-const { gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, shuffled, dinner } =
+const names = 'gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, shuffled, objectors, dinner';
+const { gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, shuffled, objectors, dinner } =
   new Function(`${block}; return { ${names} };`)();
 
 /** `A+B v C+D` as sides, and as a match that the side at `win` won. */
@@ -239,4 +239,13 @@ test('a place with a preference is an option only when everyone it names is out'
   assert.equal(after(...three, ['Leo', 'Rick']), 'ReBar');
   assert.equal(after(...three, ['Leo', 'Doug']), 'Viva'); // Doug is named too.
   assert.equal(after(...three, []), 'Viva'); // Nobody is checked in yet.
+});
+
+test('only the players who are here rule a place out, and everyone it names until someone is checked in', () => {
+  const bar = PLACES.at(-1);
+  assert.deepEqual(objectors(bar, ['Leo', 'Nate', 'Doug']), ['Nate', 'Doug']);
+  assert.deepEqual(objectors(bar, ['Leo', 'Doug']), ['Doug']);
+  assert.deepEqual(objectors(bar, ['Leo', 'Rick']), []);
+  assert.deepEqual(objectors(bar, []), ['Nate', 'Doug']);
+  assert.deepEqual(objectors(PLACES[0], []), []);
 });

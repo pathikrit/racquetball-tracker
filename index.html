@@ -189,11 +189,16 @@
 
       // ---- Dinner ----
 
-      /** A preference of `-Doug, -Nate` makes a place an option only when Doug and Nate are both out. */
-      const isOpen = (place, here) => {
-        const out = [...place.preferences.matchAll(/-\s*([^,;]+)/g)].map((m) => m[1].trim());
-        return !out.length || (!!here.length && out.every((name) => !here.includes(name)));
+      /**
+       * Who rules a place out tonight. A preference of `-Doug, -Nate` names Doug and Nate, and whichever
+       * of them is here rules it out. Until someone is checked in, everyone it names does.
+       */
+      const objectors = (place, here) => {
+        const named = [...place.preferences.matchAll(/-\s*([^,;]+)/g)].map((m) => m[1].trim());
+        return here.length ? named.filter((name) => here.includes(name)) : named;
       };
+      /** A place is an option only when nobody here rules it out. */
+      const isOpen = (place, here) => !objectors(place, here).length;
 
       /**
        * The place for the last of `days`, a list of who was there on each game day. First the places
@@ -578,37 +583,55 @@
       }
 
       /**
-       * When a place closes today, such as 'closes at 8pm', from its usual hours on Google Places.
-       * Empty when Google does not answer or has no hours, so the page shows nothing.
+       * When each place closes today, from its usual hours on Google Places: `{ until, at }` by place ID, where
+       * `until` is that moment in milliseconds and `at` reads `8pm`. A place closed all day has an `until` of 0,
+       * and one open 24 hours has no end. A place Google does not answer for, or has no hours for, is left out.
        */
-      const closing = async ([, id, day]) => {
-        try {
-          const fields = 'regularOpeningHours.periods';
-          const res = await fetch(`https://places.googleapis.com/v1/places/${id}?fields=${fields}&key=${MAPS_KEY}`);
-          const periods = (await res.json()).regularOpeningHours?.periods;
-          if (!res.ok || !periods?.length) return '';
-          // Google counts days from Sunday as 0, and may leave a 0 out. A place open in two stretches closes at the end of the later one.
-          const last = maxBy(periods.filter((p) => (p.open.day ?? 0) === day), (p) => p.open.hour ?? 0);
-          if (!last) return 'closed today';
-          if (!last.close) return 'open 24 hours';
-          const { hour = 0, minute = 0 } = last.close;
-          return `closes at ${DateTime.fromObject({ hour, minute }).toFormat(minute ? 'h:mma' : 'ha').toLowerCase()}`;
-        } catch {
-          return '';
-        }
+      const closings = async ([, ids, date]) => {
+        const start = DateTime.fromISO(date, { zone: ZONE });
+        const day = start.weekday % 7; // Google counts days from Sunday as 0, and may leave a 0 out.
+        const one = async (id) => {
+          try {
+            const fields = 'regularOpeningHours.periods';
+            const res = await fetch(`https://places.googleapis.com/v1/places/${id}?fields=${fields}&key=${MAPS_KEY}`);
+            const periods = (await res.json()).regularOpeningHours?.periods;
+            if (!res.ok || !periods?.length) return [];
+            // A place open in two stretches closes at the end of the later one.
+            const last = maxBy(periods.filter((p) => (p.open.day ?? 0) === day), (p) => p.open.hour ?? 0);
+            if (!last) return [[id, { until: 0 }]];
+            if (!last.close) return [[id, { until: Infinity }]];
+            // A place open past midnight closes on the next day.
+            const { hour = 0, minute = 0 } = last.close;
+            const end = start.plus({ days: ((last.close.day ?? 0) - day + 7) % 7 }).set({ hour, minute });
+            return [[id, { until: end.toMillis(), at: end.toFormat(minute ? 'h:mma' : 'ha').toLowerCase() }]];
+          } catch {
+            return [];
+          }
+        };
+        return Object.fromEntries((await Promise.all(ids.map(one))).flat());
       };
+      /** Too late to go: closed today, closed already, or closing within the hour. */
+      const isShut = (closes, now) => !!closes && now > closes.until - 60 * 60 * 1000;
+      /** `closes at 8pm`, and `closed at 8pm` once it has. */
+      const hours = (closes, now) => {
+        if (!closes) return '';
+        if (closes.until === 0) return 'closed today';
+        if (closes.until === Infinity) return 'open 24 hours';
+        return `${now < closes.until ? 'closes' : 'closed'} at ${closes.at}`;
+      };
+      /** A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name. */
+      const isPinned = (place) => /^[\w-]{20,}$/.test(place.where);
 
-      /** One restaurant in the dinner list: its name, which opens Google Maps, then the cuisine and when it closes today. */
-      function Place({ place, isPick, isOut }) {
-        // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
-        const pinned = /^[\w-]{20,}$/.test(place.where);
-        const weekday = DateTime.now().setZone(ZONE).weekday % 7;
-        // Asked once for each place, and not again until the page is reloaded.
-        const once = { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false };
-        const { data: closes } = useSWR(pinned && ['closing', place.where, weekday], closing, once);
+      /**
+       * One restaurant in the dinner list: its name, which opens Google Maps, then the cuisine, when it closes
+       * today, and who here does not like it. `isOut` is a place that is no option tonight.
+       */
+      function Place({ place, isPick, isOut, closes, dislike }) {
+        const pinned = isPinned(place);
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        const note = [place.cuisine, closes, isOut && `not tonight: ${place.preferences.replaceAll('-', '')}`].filter(Boolean).join('; ');
+        const veto = dislike.length > 0 && `${dislike.join(', ')} ${dislike.length > 1 ? "don't" : "doesn't"} like`;
+        const note = [place.cuisine, hours(closes, Date.now()), veto].filter(Boolean).join('; ');
         return html`
           <${Card} variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
             <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
@@ -624,12 +647,20 @@
 
       /**
        * Where to eat: every restaurant on the sheet, with tonight's pick in green. The pick is the next cuisine in the
-       * rotation among the places that suit who is here. A place whose preference rules it out tonight is dimmed.
+       * rotation among the places that suit who is here and are open for at least another hour. A place that
+       * someone here does not like, or that it is too late for, is red and dimmed.
        */
       function Dinner({ places, days, isOpen: isShown, onOpenChange }) {
         const here = days.at(-1) ?? [];
-        const pick = dinner(places, days);
-        const rank = (place) => (place === pick ? 0 : isOpen(place, here) ? 1 : 2);
+        const now = Date.now();
+        const ids = places.filter(isPinned).map((p) => p.where);
+        // Asked once for each place, when the dialog first opens, and not again until the page is reloaded.
+        const once = { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false };
+        const today = DateTime.now().setZone(ZONE).toISODate();
+        const { data: closing = {} } = useSWR(isShown && ids.length > 0 && ['closing', ids, today], closings, once);
+        const shut = (place) => isShut(closing[place.where], now);
+        const pick = dinner(places.filter((p) => !shut(p)), days);
+        const rank = (place) => (place === pick ? 0 : isOpen(place, here) && !shut(place) ? 1 : 2);
         const listed = [...places].sort((a, b) => rank(a) - rank(b));
         return html`
           <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info">
@@ -637,7 +668,7 @@
             <div style=${{ maxHeight: '60vh', overflow: 'auto' }}>
               <${VStack} gap=${1} padding=${4}>
                 ${listed.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
-                ${listed.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${!isOpen(place, days.at(-1))} />`)}
+                ${listed.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${rank(place) === 2} closes=${closing[place.where]} dislike=${objectors(place, here)} />`)}
               <//>
             </div>
           <//>
