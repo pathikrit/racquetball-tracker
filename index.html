@@ -353,7 +353,31 @@
       // The court's floor is the one place with inline styles: Astryx has no lines and no ball.
       const BALL = 12;
       const BALL_COLORS = ['#2eba62', '#367ee8', '#8a56de', '#e862ae', '#dc383e', '#0e0e12'];
-      const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
+      const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 42%, #0008 80%)';
+      const BALL_SHADOW = 'inset -1px -1.5px 2px #0006, 0 1px 2px #0006';
+      const CROSS = { left: 1.25, top: 0.9 }; // Seconds for the ball to cross the court's length, and its width.
+      const TRAIL = [[0.07, 0.32], [0.15, 0.18], [0.25, 0.08]]; // Each copy behind the ball: seconds behind, and opacity.
+      const loop = (duration, more) => ({ duration, repeat: Infinity, ease: 'linear', ...more });
+      // The ball goes there and back in one loop, so it hits a wall at the start and at the middle of it.
+      // After a hit it stays on the wall while it is squashed, then catches up with its straight path as it rounds out.
+      const beat = (axis) => [0.06, 0.16].map((seconds) => seconds / (2 * CROSS[axis])); // The hold, and the spring back, as shares of a loop.
+      const path = (axis, [hold, back] = beat(axis)) => ({ values: ['0%', '0%', `${200 * back}%`, '100%', '100%', `${100 - 200 * back}%`, '0%'], times: [0, hold, back, 0.5, 0.5 + hold, 0.5 + back, 1] });
+      const rally = (delay) => ({ left: loop(2 * CROSS.left, { delay, times: path('left').times }), top: loop(2 * CROSS.top, { delay, times: path('top').times }), color: loop(18, { delay }) });
+      /**
+       * The squash against the two walls of one axis, all Motion keyframes: at each hit the ball is flat against the wall
+       * and wide along it, holds that for a moment, then springs back. The origin sits on the wall that was hit.
+       */
+      const squash = (axis) => {
+        const [hold, back] = beat(axis);
+        const hits = (to) => ({ values: [to, to, 1, 1, to, to, 1, 1], times: [0, hold, back, 0.4999, 0.5, 0.5 + hold, 0.5 + back, 1] });
+        const origin = { values: [0, 0, 1, 1, 0, 0], times: [0, 0.25, 0.25, 0.75, 0.75, 1] };
+        const [flat, wide, at] = axis === 'left' ? ['scaleX', 'scaleY', 'originX'] : ['scaleY', 'scaleX', 'originY'];
+        const parts = { [flat]: hits(0.64), [wide]: hits(1.46), [at]: origin };
+        return {
+          animate: Object.fromEntries(Object.entries(parts).map(([key, part]) => [key, part.values])),
+          transition: Object.fromEntries(Object.entries(parts).map(([key, part]) => [key, loop(2 * CROSS[axis], { times: part.times })])),
+        };
+      };
       const RED = '#d6453d';
       // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
       // The lines are drawn right of the names, so a name never runs over one. Along the court they are not to scale: they
@@ -374,8 +398,26 @@
        */
       function Floor({ children }) {
         const still = useReducedMotion();
-        const bounce = (duration) => ({ duration, repeat: Infinity, repeatType: 'mirror', ease: 'linear' });
         const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
+        const round = { width: BALL, height: BALL, borderRadius: '50%' };
+        // One moving dot: the ball itself, or a faint copy that starts later and so stays that far behind.
+        const dot = (delay, opacity, inside) => html`
+          <${motion.div}
+            key=${delay}
+            style=${{ ...round, position: 'absolute', left: '55%', top: '40%', opacity, color: BALL_COLORS[0], backgroundColor: inside ? undefined : 'currentColor' }}
+            animate=${still ? undefined : { left: path('left').values, top: path('top').values, color: colors }}
+            transition=${rally(delay)}
+          >
+            ${inside}
+          <//>
+        `;
+        // The ball's look sits inside two squashing layers, one for each pair of walls, so both squashes can show at once.
+        // The moving dot carries the color as its text color, and the innermost layer paints with it.
+        const ball = html`
+          <${motion.div} style=${round} ...${still ? {} : squash('left')}>
+            <${motion.div} style=${{ ...round, backgroundColor: 'currentColor', backgroundImage: BALL_SHINE, boxShadow: BALL_SHADOW }} ...${still ? {} : squash('top')} />
+          <//>
+        `;
         const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
         const zone = { left: along(2), width: along(1), height: 2 };
         return html`
@@ -388,11 +430,8 @@
               ${['13%', '23%'].flatMap((from) => [line({ ...zone, top: from }, from), line({ ...zone, bottom: from }, `-${from}`)])}
             </div>
             <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
-              <${motion.div}
-                style=${{ position: 'absolute', left: '55%', top: '40%', width: BALL, height: BALL, borderRadius: '50%', backgroundColor: BALL_COLORS[0], backgroundImage: BALL_SHINE }}
-                animate=${still ? undefined : { left: ['0%', '100%'], top: ['0%', '100%'], backgroundColor: colors }}
-                transition=${{ left: bounce(1.7), top: bounce(1.13), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
-              />
+              ${!still && TRAIL.map(([delay, opacity]) => dot(delay, opacity))}
+              ${dot(0, 1, ball)}
             </div>
           </div>
         `;
