@@ -170,6 +170,15 @@
         return { sides: seated, bench: [...turn.slice(MAX_ON_COURT), ...out] };
       };
 
+      /**
+       * A fresh draw from everyone here, those waiting included: who plays is left to chance, and four are paired as `split`
+       * does, never in a pairing that is on the court now.
+       */
+      const shuffled = (here, history, sides) => {
+        const court = ordered(here, () => []).slice(0, MAX_ON_COURT);
+        return { sides: split(court, history, sides.map(teamKey)), bench: here.filter((p) => !court.includes(p)) };
+      };
+
       // ---- Dinner ----
 
       /** A preference of `-Doug, -Nate` makes a place an option only when Doug and Nate are both out. */
@@ -831,7 +840,7 @@
         const setState = (name, state) =>
           arrange(without(here, name).concat(state === 'Present' ? name : []), { first: [name] }, without(resting, name).concat(state === 'Resting' ? name : []));
         const sitOut = (name, swapWith) => arrange(here, { out: [name], first: [swapWith] });
-        const reshuffle = () => setLineup({ sides: split(sides.flat(), dayMatches, sides.map(teamKey)), bench });
+        const reshuffle = () => setLineup(shuffled(here, dayMatches, sides));
         const win = (i) => {
           const row = [today, now.toFormat('HH:mm'), ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
           const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= today) + 1, 0, row);
@@ -864,7 +873,7 @@
                   <${HStack} gap=${1} hAlign="end">
                     ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
                     ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
-                    ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: sides.flat().length !== 4, onClick: reshuffle })}
+                    ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: here.length < 4, onClick: reshuffle })}
                     ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { onClick: toggleLock })}
                   <//>
                 <//>

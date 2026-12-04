@@ -5,8 +5,8 @@ import { test } from 'node:test';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const block = /<script id="rules">([\s\S]*?)<\/script>/.exec(page)[1];
-const names = 'gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, dinner';
-const { gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, dinner } =
+const names = 'gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, shuffled, dinner';
+const { gameOf, parseMatches, pointTable, matchPoints, standings, awards, teamKey, split, plan, shuffled, dinner } =
   new Function(`${block}; return { ${names} };`)();
 
 /** `A+B v C+D` as sides, and as a match that the side at `win` won. */
@@ -150,10 +150,25 @@ test('a reshuffle never gives the same pairing back, nor the pair that just won'
   often(() => {
     const history = [match('Doug+Leo v Linh+Nate')];
     const now = plan(FOUR, history).sides;
-    const next = split(FOUR, history, now.map(teamKey));
-    assert.notEqual(pairing(next), pairing(now));
-    assert.ok(!next.some((side) => teamKey(side) === 'Doug+Leo'));
+    const next = shuffled(FOUR, history, now);
+    assert.deepEqual(next.bench, []);
+    assert.notEqual(pairing(next.sides), pairing(now));
+    assert.ok(!next.sides.some((side) => teamKey(side) === 'Doug+Leo'));
   }));
+
+test('a reshuffle draws from everyone here, so a waiting player can come on', () => {
+  const here = [...FOUR, 'Rick', 'Sam'];
+  const now = sides('Doug+Leo v Linh+Nate');
+  const cameOn = new Set();
+  often(() => {
+    const next = shuffled(here, [], now);
+    sameNames([...next.sides.flat(), ...next.bench], here);
+    assert.deepEqual(next.sides.map((side) => side.length), [2, 2]);
+    assert.ok(!next.sides.some((side) => now.some((was) => teamKey(was) === teamKey(side))));
+    next.sides.flat().forEach((name) => cameOn.add(name));
+  });
+  assert.ok(cameOn.has('Rick') && cameOn.has('Sam'));
+});
 
 test('a swap is a straight trade and nobody else moves', () => {
   const now = sides('Doug+Nate v Leo+Rick');
