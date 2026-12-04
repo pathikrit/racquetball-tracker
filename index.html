@@ -637,16 +637,15 @@
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const veto = dislike.length > 0 && `${dislike.join(', ')} ${dislike.length > 1 ? "don't" : "doesn't"} like`;
         const note = [hours(closes, Date.now()), veto].filter(Boolean).join('; ');
-        // WhatsApp cannot be opened on one group, so this opens it with the message written and the chats to pick from.
-        const message = `Dinner tonight: ${place.name}${place.cuisine ? ` (${place.cuisine})` : ''} ${map}`;
-        // There is no link that sends a place to a car. The phone's own share sheet lists the Tesla app, which
-        // sends what it is given to the car as a destination. Closing the sheet without choosing is not an error.
+        // One button opens the phone's own share sheet with the place's name and map link. WhatsApp is in that
+        // sheet, and so is the Tesla app, which sends the place to the car. Closing the sheet is not an error.
+        // The text is the name alone, with no words around it, so the car has nothing to misread as an address.
         const toast = useToast();
-        const toCar = () =>
+        const share = () =>
           navigator.share
             ? navigator.share({ title: place.name, text: place.name, url: map }).catch(() => {})
-            : toast({ body: 'This browser cannot share. Open the page on a phone to send a place to a Tesla.', type: 'error', isAutoHide: true });
-        // The whole card is the link to the map. Its buttons do their own thing.
+            : toast({ body: 'This browser cannot share. Open the page on a phone.', type: 'error', isAutoHide: true });
+        // The whole card is the link to the map. Its share button does its own thing.
         const label = `Open ${place.name} in Google Maps`;
         const card = html`
           <${ClickableCard} label=${label} href=${map} target="_blank" variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
@@ -663,10 +662,7 @@
                 <//>
               <//>
               <//>
-              <${HStack} gap=${0.5} vAlign="center">
-                ${link(`Share ${place.name} on WhatsApp`, ['whatsapp', 'brands'], `https://wa.me/?text=${encodeURIComponent(message)}`, { size: 'sm' })}
-                ${button(`Send ${place.name} to a Tesla`, ['tesla', 'brands'], { variant: 'secondary', size: 'sm', onClick: toCar })}
-              <//>
+              ${button(`Share ${place.name}`, 'share-nodes', { variant: 'secondary', size: 'sm', onClick: share })}
             <//>
           <//>
         `;
