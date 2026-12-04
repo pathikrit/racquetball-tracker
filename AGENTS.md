@@ -54,7 +54,7 @@ The app replaces all rows of a tab when it writes one, as text. A row with an em
 
 ### The script
 
-`apps-script/Code.gs` answers a GET with the rows of the four tabs and a `rev` that names that content. A POST of `{ rev, set: { Players, Matches } }` replaces those tabs only when `rev` is still current. Otherwise it writes nothing and answers `stale: true`, and the page reloads and asks the person to try again. That is the whole protection against two phones writing at once.
+`apps-script/Code.gs` answers a GET with the rows of the four tabs and a `rev` that names that content. A POST of `{ rev, set: { Players, Matches } }` replaces those tabs only when `rev` is still current. Otherwise it writes nothing and answers `stale: true`, and the page reloads and asks the person to try again. That is the whole protection against two phones writing at once. The `@OnlyCurrentDoc` comment makes the script ask Google for this sheet only, so keep it.
 
 To install or update it: open the sheet, then Extensions > Apps Script, replace `Code.gs` with the file, then Deploy > New deployment > Web app, with Execute as: Me and Who has access: Anyone. Put the `/exec` URL in `API_URL` in `index.html`. For a later change use Deploy > Manage deployments > Edit > Version: New version, which keeps the URL.
 

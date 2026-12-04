@@ -13,7 +13,12 @@
  *       person changed it first, nothing is written and the answer has `stale: true`.
  */
 
-const READ = ['Players', 'Matches', 'Scoring', 'Restaurants'];
+/**
+ * Ask Google for this one sheet only, not every sheet the account can open.
+ * @OnlyCurrentDoc
+ */
+
+const READ =['Players', 'Matches', 'Scoring', 'Restaurants'];
 const WRITE = ['Players', 'Matches'];
 
 function doGet() {
