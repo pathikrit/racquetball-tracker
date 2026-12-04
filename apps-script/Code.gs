@@ -3,8 +3,9 @@
  *
  * Install: open the sheet > Extensions > Apps Script, replace Code.gs with this file, then
  * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone). Put the /exec URL
- * in API_URL in index.html. After a later change to this file, use Deploy > Manage deployments >
- * Edit > Version: New version, so the URL stays the same.
+ * on the sheet's Script tab, in A2 under a header, where the page looks for it. After a later
+ * change to this file, use Deploy > Manage deployments > Edit > Version: New version, so the URL
+ * stays the same.
  *
  * GET   { rev, Players: [[...]], Matches: [[...]], Scoring: [[...]], Restaurants: [[...]] }
  *       Each tab's rows under its header, as the text the cells show. `rev` names that content.

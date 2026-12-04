@@ -49,6 +49,7 @@ Every tab has one header row. The page reads cells by position, not by header na
 | `Matches` | Date, Time, Side 1, Side 2, Side 3, Winner | Date is `YYYY-MM-DD` and Time is `HH:MM`, both Eastern. Players on a side are joined with `+`. Winner is `Side 1`, `Side 2`, or `Side 3`. Rows are in date order. The app writes this tab. |
 | `Scoring` | Game, Winner | The points each winning player gets for `Triples`, `Singles`, and `Doubles`. Edited by hand. |
 | `Restaurants` | Name, Cuisine, Preferences, Place ID | The row order is the dinner rotation. Place ID is the Google place ID, such as `ChIJS1qUXZf7wokRdCYLUdtVZN4`, and the name links to that place on Google Maps. With an address or nothing there, the link searches Google Maps for the name. Edited by hand. |
+| `Script` | URL | The `/exec` URL of the deployed script, in `A2`. Set by hand after a deployment. |
 
 The app replaces all rows of a tab when it writes one, as text. A row with an empty first cell is dropped.
 
@@ -56,9 +57,9 @@ The app replaces all rows of a tab when it writes one, as text. A row with an em
 
 `apps-script/Code.gs` answers a GET with the rows of the four tabs and a `rev` that names that content. A POST of `{ rev, set: { Players, Matches } }` replaces those tabs only when `rev` is still current. Otherwise it writes nothing and answers `stale: true`, and the page reloads and asks the person to try again. That is the whole protection against two phones writing at once. The `@OnlyCurrentDoc` comment makes the script ask Google for this sheet only, so keep it.
 
-To install or update it: open the sheet, then Extensions > Apps Script, replace `Code.gs` with the file, then Deploy > New deployment > Web app, with Execute as: Me and Who has access: Anyone. Put the `/exec` URL in `API_URL` in `index.html`. For a later change use Deploy > Manage deployments > Edit > Version: New version, which keeps the URL.
+To install or update it: open the sheet, then Extensions > Apps Script, replace `Code.gs` with the file, then Deploy > New deployment > Web app, with Execute as: Me and Who has access: Anyone. Put the `/exec` URL on the sheet's `Script` tab, in `A2`. For a later change use Deploy > Manage deployments > Edit > Version: New version, which keeps the URL.
 
-Nothing can write to a Google Sheet without signing in, even one shared as "Anyone with the link can edit". That is why the script exists. While `API_URL` is empty the page reads the sheet's public CSV export and every control that changes something is off.
+Nothing can write to a Google Sheet without signing in, even one shared as "Anyone with the link can edit". That is why the script exists. The page finds the script through the sheet: when it opens, it reads the `Script` tab and uses the first cell that is a `https://script.google.com/macros/s/.../exec` URL. So a new deployment needs no change to the code. While that tab is missing or holds no such URL, the page reads the sheet's public CSV export and every control that changes something is off.
 
 ## How the page looks
 
