@@ -341,34 +341,34 @@
       const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
       const RED = '#d6453d';
       // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
-      // The lines are drawn right of the names, so a name never runs over one. That part is the 25 feet from the receiving line
-      // to the front wall, each line at its true share of it. The back court is as wide as the names need.
-      const along = (feet) => `${(100 * feet) / 25}%`; // From the front wall.
+      // The lines are drawn right of the names, so a name never runs over one. Along the court they are not to scale: they
+      // sit at the quarter points of the space right of the names, which leaves room beside the names. Across it they are.
+      const along = (quarters) => `${25 * quarters}%`; // From the left of that space: 1 receiving line, 2 short line, 3 service line.
       const across = (feet) => `${(100 * feet) / 20}%`; // From a side wall.
       // The receiving line is broken: 21 inches out from each wall, then 6-inch lines 6 inches apart.
       const solid = `linear-gradient(${RED} 0 0)`;
       const BROKEN = `${solid} top / 100% ${across(1.75)} no-repeat, ${solid} bottom / 100% ${across(1.75)} no-repeat, repeating-linear-gradient(#0000 0 ${across(0.25)}, ${RED} 0 ${across(0.75)}, #0000 0 ${across(1)})`;
 
       /**
-       * The court's floor: `children`, the sides, on the left and the lines on the right. The receiving
-       * line is 25 feet from the front wall, the short line 20, and the service line 15. In the service
-       * zone between the last two, a line 18 inches from each side wall marks a doubles box and one
-       * 3 feet from each wall marks a drive serve. A ball rallies across the whole floor, under the
-       * names, and changes color.
+       * The court's floor, with a red line around it: `children`, the sides, on the left and the lines on
+       * the right. Left to right they are the broken receiving line, the short line, and the service line.
+       * In the service zone between the last two, a line 18 inches from each side wall marks a doubles box
+       * and one 3 feet from each wall marks a drive serve. A ball rallies across the whole floor, under
+       * the names, and changes color.
        */
       function Floor({ children }) {
         const still = useReducedMotion();
         const bounce = (duration) => ({ duration, repeat: Infinity, repeatType: 'mirror', ease: 'linear' });
         const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
         const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
-        const zone = { right: along(15), width: along(5), height: 2 };
+        const zone = { left: along(2), width: along(1), height: 2 };
         return html`
-          <div style=${{ position: 'relative', display: 'flex' }}>
+          <div style=${{ position: 'relative', display: 'flex', border: `3px solid ${RED}`, borderRadius: 'inherit' }}>
             <div style=${{ position: 'relative', zIndex: 1 }}>${children}</div>
             <div style=${{ position: 'relative', flex: 1, minWidth: 5 * BALL }}>
-              ${line({ insetBlock: 0, left: 0, width: 2, background: BROKEN })}
-              ${line({ insetBlock: 0, right: along(20), width: 2 })}
-              ${line({ insetBlock: 0, right: along(15), width: 2 })}
+              ${line({ insetBlock: 0, left: along(1), width: 2, background: BROKEN })}
+              ${line({ insetBlock: 0, left: along(2), width: 2 })}
+              ${line({ insetBlock: 0, left: along(3), width: 2 })}
               ${[1.5, 3].flatMap((feet) => [line({ ...zone, top: across(feet) }, feet), line({ ...zone, bottom: across(feet) }, -feet)])}
             </div>
             <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
@@ -607,10 +607,10 @@
                 <//>
               `
             : html`<${Text} color="disabled">–<//>`;
-        // Each column's share of the width is also its floor. Together the floors fit a 360px phone.
+        // Each column's share of the width is also its floor. Together the floors fit a 360px phone, inside the card's border.
         const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'end' });
         const columns = [
-          { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(66), align: 'start', renderCell: player },
+          { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(64), align: 'start', renderCell: player },
           ...Object.entries({ Singles: 56, Doubles: 60, Triples: 56, Total: 56 }).map(([game, width]) => ({ key: game, header: head(game, game), ...wide(width), renderCell: record(game) })),
           { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: score },
         ];
@@ -631,7 +631,9 @@
                 <//>
               `}
             <//>
-            <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
+            <${Card} padding=${0}>
+              <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
+            <//>
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
               ${button('How scoring works', 'circle-info', { variant: 'secondary', size: 'sm', onClick: onInfo })}
