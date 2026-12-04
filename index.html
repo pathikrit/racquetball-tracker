@@ -245,7 +245,6 @@
       import { VStack } from '@astryxdesign/core/VStack';
 
       const SHEET = 'https://docs.google.com/spreadsheets/d/109RhqZoesws9rdQiX4wP1U4RWSdd_4pGlFx_hef0e7s';
-      const RESTAURANTS_GID = 584471941; // The Restaurants tab, for the edit button.
       // Browser key for restaurant hours from Google Places. Limited to https://vtlinh.github.io, so hours show only on the published page.
       const MAPS_KEY = 'AIzaSyCF5tEYtUNs_9D-Tse0i_e-DF2r27X5Jv8';
       const REPO = 'https://github.com/vtlinh/racquetball-tracker';
@@ -550,7 +549,7 @@
         const narrow = useNarrow();
         const open = places.filter((p) => isOpen(p, days.at(-1)));
         const first = open.indexOf(dinner(places, days));
-        const place = open[(((first + shift) % open.length) + open.length) % open.length];
+        const place = open[(first + shift) % open.length];
         // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
         const pinned = /^[\w-]{20,}$/.test(place?.where);
         const weekday = DateTime.now().setZone(ZONE).weekday % 7;
@@ -560,7 +559,7 @@
         if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        // The arrows stay put while stepping. On a phone the row fills the line, so they are at its ends, and
+        // The arrow stays put while stepping. On a phone the row fills the line, so it is at the end, and
         // the parentheses drop under the name when both do not fit. Otherwise the middle is as wide as the longest place needs.
         const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
         const width = narrow ? '100%' : `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
@@ -568,8 +567,7 @@
         const row = narrow ? (canEdit ? '100%' : 'calc(100% - 36px)') : undefined;
         return html`
           <${HStack} gap=${1} vAlign="center" maxWidth="100%" width=${row}>
-            ${nav('Previous restaurant', 'chevron-left', open.length < 2, () => setShift(shift - 1))}
-            <${HStack} gap=${narrow ? 0 : 1} vAlign="center" hAlign="center" width=${width} wrap=${narrow ? 'wrap' : 'nowrap'} isScrollable>
+            <${HStack} gap=${narrow ? 0 : 1} vAlign="center" hAlign="start" width=${width} wrap=${narrow ? 'wrap' : 'nowrap'} isScrollable>
               <${HStack} gap=${1} vAlign="center" paddingInline=${0.5}>
                 ${fa('utensils')}
                 <${Text} textWrap="nowrap">
@@ -579,7 +577,6 @@
               <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
             <//>
             ${nav('Next restaurant', 'chevron-right', open.length < 2, () => setShift(shift + 1))}
-            ${canEdit && link('Edit Restaurants', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`, { size: 'sm' })}
           <//>
         `;
       }
