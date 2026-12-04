@@ -635,17 +635,25 @@
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
         const veto = dislike.length > 0 && `${dislike.join(', ')} ${dislike.length > 1 ? "don't" : "doesn't"} like`;
-        const note = [place.cuisine, hours(closes, Date.now()), veto].filter(Boolean).join('; ');
-        // The whole card is the link to the map.
+        const note = [hours(closes, Date.now()), veto].filter(Boolean).join('; ');
+        // WhatsApp cannot be opened on one group, so this opens it with the message written and the chats to pick from.
+        const message = `Dinner tonight: ${place.name}${place.cuisine ? ` (${place.cuisine})` : ''} ${map}`;
+        // The whole card is the link to the map. Its WhatsApp button does its own thing.
         const label = `Open ${place.name} in Google Maps`;
         const card = html`
           <${ClickableCard} label=${label} href=${map} target="_blank" variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
-            <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
+            <${HStack} gap=${1} vAlign="center" hAlign="between">
               <${VStack} gap=${0}>
-                <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
-                <${Text} type="supporting" color="secondary">${note}<//>
+                <${Text}>
+                  <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
+                  ${place.cuisine && html`<${Text} color="secondary">${` ${place.cuisine}`}<//>`}
+                <//>
+                ${note && html`<${Text} type="supporting" color="secondary">${note}<//>`}
               <//>
-              ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
+              <${HStack} gap=${1} vAlign="center">
+                ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
+                ${link(`Share ${place.name} on WhatsApp`, ['whatsapp', 'brands'], `https://wa.me/?text=${encodeURIComponent(message)}`, { size: 'sm' })}
+              <//>
             <//>
           <//>
         `;
@@ -670,9 +678,9 @@
         const rank = (place) => (place === pick ? 0 : isOpen(place, here) && !shut(place) ? 1 : 2);
         const listed = [...places].sort((a, b) => rank(a) - rank(b));
         return html`
-          <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info">
+          <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info" maxHeight="95dvh">
             <${DialogHeader} title="Dinner tonight" onOpenChange=${onOpenChange} />
-            <div style=${{ maxHeight: '60vh', overflow: 'auto' }}>
+            <div style=${{ maxHeight: '80dvh', overflow: 'auto' }}>
               <${VStack} gap=${1} padding=${4}>
                 ${listed.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
                 ${listed.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${rank(place) === 2} closes=${closing[place.where]} dislike=${objectors(place, here)} />`)}
