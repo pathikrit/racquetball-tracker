@@ -689,7 +689,7 @@
         const listed = [...places].sort((a, b) => rank(a) - rank(b));
         return html`
           <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info" maxHeight="95dvh">
-            <${DialogHeader} title="Dinner tonight" onOpenChange=${onOpenChange} />
+            <${DialogHeader} title="Dinner Tonight" onOpenChange=${onOpenChange} />
             <div style=${{ maxHeight: '80dvh', overflow: 'auto' }}>
               <${VStack} gap=${1} padding=${4}>
                 ${listed.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
@@ -857,7 +857,8 @@
       /** The points on the Scoring tab, as a table: each game, what a win pays, and what a loss costs. */
       function ScoreNote({ table, isOpen, onOpenChange }) {
         const shapes = { Singles: [['A'], ['B']], Triples: [['A'], ['B'], ['C']], Doubles: [['A', 'B'], ['C', 'D']] };
-        const rows = ['Singles', 'Triples', 'Doubles'].filter((game) => game in table).map((game) => {
+        // The game that pays its winner most is first.
+        const rows = orderBy(Object.keys(shapes).filter((game) => game in table), (game) => table[game], 'desc').map((game) => {
           const sides = shapes[game];
           const points = matchPoints({ sides, win: 0, game }, table);
           return { game, win: signed(points.A), loss: signed(points[sides.slice(1).flat()[0]]) };
@@ -870,7 +871,7 @@
         ];
         return html`
           <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
-            <${DialogHeader} title="Scoring table" onOpenChange=${onOpenChange} />
+            <${DialogHeader} title="Scoring Table" onOpenChange=${onOpenChange} />
             <${VStack} padding=${4}>
               <${Table} data=${rows} columns=${columns} idKey="game" density="compact" />
             <//>
@@ -969,9 +970,9 @@
         };
         const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
         const remove = (m, description) =>
-          setAsk({ title: 'Delete this result?', description, actionLabel: 'Delete', actionVariant: 'destructive', onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }) });
+          setAsk({ title: 'Delete This Result?', description, actionLabel: 'Delete', actionVariant: 'destructive', onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }) });
         const lock = (next) => (localStorage.setItem('locked', next ? '1' : '0'), setLocked(next));
-        const toggleLock = () => (locked ? setAsk({ title: 'Exit read-only mode?', actionLabel: 'Yes', onAction: () => lock(false) }) : lock(true));
+        const toggleLock = () => (locked ? setAsk({ title: 'Exit Read-Only Mode?', actionLabel: 'Yes', onAction: () => lock(false) }) : lock(true));
 
         return html`
           <${Center} axis="horizontal" paddingInline=${2} paddingBlock=${3}>
