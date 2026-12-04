@@ -257,17 +257,15 @@
       // ---- The sheet ----
 
       /** Every row of a tab from the sheet's public export, the header row first. */
-      const csv = async (tab, headers = 1) => {
-        const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=${headers}&sheet=${tab}`);
+      const csv = async (tab) => {
+        const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=1&sheet=${tab}`);
         if (!res.ok) throw new Error(`The sheet answered ${res.status}`);
         return Papa.parse(await res.text(), { skipEmptyLines: true }).data;
       };
-      // The web app URL of apps-script/Code.gs is kept in the sheet, in any cell of the `Script` tab, so deploying the
-      // script changes nothing here. Without one the page reads the public sheet and cannot change it. `?api=<url>` uses
-      // another script, and `?api=` none.
-      const WEB_APP = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
-      const deployed = async () => (await csv('Script', 0).catch(() => [])).flat().find((cell) => WEB_APP.test(cell)) ?? '';
-      const API = new URLSearchParams(location.search).get('api') ?? (await deployed());
+      // The web app URL of apps-script/Code.gs, deployed on the sheet. Without one the page reads the public sheet and
+      // cannot save a change. `?api=<url>` uses another script, and `?api=` none.
+      const API_URL = 'https://script.google.com/macros/s/AKfycbzPTfdX2-UT3HASicjBHaSVh5C3le50xshKmHbgS8YmRBZqZAU8jEILfY2FQLPPne_JIQ/exec';
+      const API = new URLSearchParams(location.search).get('api') ?? API_URL;
       const load = async () => {
         if (API) return (await fetch(API)).json();
         // Google answers for a tab that does not exist with the first tab, so a tab counts only when its first header matches.
@@ -283,7 +281,7 @@
         const empty = [!data.Players.length && 'The Players tab has no players.', !Object.keys(pointTable(data.Scoring)).length && 'The Scoring tab has no points.'].filter(Boolean);
         return { stop: empty.length > 0, list: [...empty, ...(bad.length ? [`The Matches tab has rows the page cannot read and leaves out: ${bad.join(', ')}.`] : [])] };
       };
-      const NO_SCRIPT = 'The sheet’s Script tab has no web app URL, so changes cannot be saved. The sheet’s owner must deploy the script and put its URL there.';
+      const NO_SCRIPT = 'This page has no script to write to the sheet, so changes cannot be saved.';
 
       // Changes go out one at a time. Each carries the `rev` of the sheet it was made from, and the
       // script refuses it when another phone got there first. After one fails, the changes queued
