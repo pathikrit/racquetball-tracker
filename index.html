@@ -342,7 +342,8 @@
       const RED = '#d6453d';
       // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
       // The lines are drawn right of the names, so a name never runs over one. Along the court they are not to scale: they
-      // sit at the quarter points of the space right of the names, which leaves room beside the names. Across it they are.
+      // sit at the quarter points of the space right of the names, which leaves room beside the names. The box lines are
+      // also further from the side walls than the true 18 inches and 3 feet, so the boxes are not slivers in that long zone.
       const along = (quarters) => `${25 * quarters}%`; // From the left of that space: 1 receiving line, 2 short line, 3 service line.
       const across = (feet) => `${(100 * feet) / 20}%`; // From a side wall.
       // The receiving line is broken: 21 inches out from each wall, then 6-inch lines 6 inches apart.
@@ -352,9 +353,9 @@
       /**
        * The court's floor, with a red line around it: `children`, the sides, on the left and the lines on
        * the right. Left to right they are the broken receiving line, the short line, and the service line.
-       * In the service zone between the last two, a line 18 inches from each side wall marks a doubles box
-       * and one 3 feet from each wall marks a drive serve. A ball rallies across the whole floor, under
-       * the names, and changes color.
+       * In the service zone between the last two, a line near each side wall marks a doubles box and one
+       * further in marks a drive serve. A ball rallies across the whole floor, under the names, and
+       * changes color.
        */
       function Floor({ children }) {
         const still = useReducedMotion();
@@ -369,7 +370,7 @@
               ${line({ insetBlock: 0, left: along(1), width: 2, background: BROKEN })}
               ${line({ insetBlock: 0, left: along(2), width: 2 })}
               ${line({ insetBlock: 0, left: along(3), width: 2 })}
-              ${[1.5, 3].flatMap((feet) => [line({ ...zone, top: across(feet) }, feet), line({ ...zone, bottom: across(feet) }, -feet)])}
+              ${['13%', '23%'].flatMap((from) => [line({ ...zone, top: from }, from), line({ ...zone, bottom: from }, `-${from}`)])}
             </div>
             <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
               <${motion.div}
