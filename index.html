@@ -202,7 +202,7 @@
     </script>
 
     <script type="module">
-      import { createElement, useState } from 'react';
+      import { createElement, useEffect, useRef, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import htm from 'htm';
       import useSWR from 'swr';
@@ -244,7 +244,7 @@
       const TABS = Object.keys(HEADS);
       const GOLD = '#f2b10c'; // The trophy.
       // What a player can be today, and the color of their box.
-      const STATES = { Present: 'blue', Resting: 'orange', Absent: 'gray' };
+      const STATES = { Playing: 'blue', Watching: 'yellow', Resting: 'orange', Absent: 'gray' };
 
       const html = htm.bind(createElement);
       // Every icon is Font Awesome duotone, except a brand's logo, which has one style.
@@ -351,7 +351,7 @@
       /** A score as a tag, tinted by its rank among `scores`. Alone, a gain is green, a loss red, and zero yellow. */
       function Points({ score, scores = [score], name = '', icon }) {
         return html`
-          <${HStack} gap=${0.5} vAlign="center" style=${shade(ranked(score, scores))}>
+          <${HStack} gap=${0.5} vAlign="center" height=${28} style=${shade(ranked(score, scores))}>
             ${icon}
             <${Text} size="sm" weight="medium" textWrap="nowrap" hasTabularNumbers>${`${name} ${signed(score)}`.trim()}<//>
           <//>
@@ -401,8 +401,8 @@
        * The court's floor, with a red line around it: `children`, the sides, on the left and the lines on
        * the right. Left to right they are the broken receiving line, the short line, and the service line.
        * In the service zone between the last two, a line near each side wall marks a doubles box and one
-       * further in marks a drive serve. A ball rallies across the whole floor, under the names, and
-       * changes color.
+       * further in marks a drive serve. The ball rallies in the space to the right of the names, so it
+       * bounces off them instead of passing through, and it changes color.
        */
       function Floor({ children }) {
         const still = useReducedMotion();
@@ -436,10 +436,10 @@
               ${line({ insetBlock: 0, left: along(2), width: 2 })}
               ${line({ insetBlock: 0, left: along(3), width: 2 })}
               ${['13%', '23%'].flatMap((from) => [line({ ...zone, top: from }, from), line({ ...zone, bottom: from }, `-${from}`)])}
-            </div>
-            <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
-              ${!still && TRAIL.map(([delay, opacity]) => dot(delay, opacity))}
-              ${dot(0, 1, ball)}
+              <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
+                ${!still && TRAIL.map(([delay, opacity]) => dot(delay, opacity))}
+                ${dot(0, 1, ball)}
+              </div>
             </div>
           </div>
         `;
@@ -450,9 +450,29 @@
         const court = sides.flat();
         const here = [...court, ...bench];
         // On a phone the names and trophies are a size smaller. `tall` fits three sides, so the court is one height for every game.
-        const [size, trophy, tall] = useNarrow() ? ['xl', 'md', 3 * 32 + 16] : ['2xl', 'lg', 3 * 40 + 16];
+        const narrow = useNarrow();
+        const [size, trophy, tall] = narrow ? ['xl', 'md', 3 * 32 + 16] : ['2xl', 'lg', 3 * 40 + 16];
         // Every player's box is as wide as the longest name needs.
         const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
+        // One row when the boxes fit. Otherwise three, then the remaining two, rather than four and one.
+        const rowRef = useRef(null);
+        const [split, setSplit] = useState(narrow);
+        useEffect(() => {
+          const el = rowRef.current;
+          if (!el) return undefined;
+          const measure = () => {
+            const cards = [...el.querySelectorAll('[data-player]')];
+            if (cards.length < 2) return setSplit(false);
+            const row = cards[0].parentElement?.parentElement;
+            const gap = parseFloat(row ? getComputedStyle(row).columnGap : '') || 8;
+            const need = cards.reduce((sum, card) => sum + card.getBoundingClientRect().width, 0) + gap * (cards.length - 1);
+            setSplit(el.clientWidth + 1 < need);
+          };
+          measure();
+          const watcher = new ResizeObserver(measure);
+          watcher.observe(el);
+          return () => watcher.disconnect();
+        }, [roster.join(), width]);
         // A name on the court opens a menu: sit out and wait, sit out and rest, or trade places with someone who is waiting.
         const player = (name) => {
           const text = html`<${Text} key=${name} size=${size} weight="bold" textWrap="nowrap">${name}<//>`;
@@ -467,40 +487,44 @@
         // A side is one line: its trophy, then its names with a plus between them.
         const team = (side, i) => html`
           <${HStack} key=${i} gap=${1} vAlign="center">
-            ${canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: trophy, onClick: () => onWin(i) })}
+            <span style=${{ display: 'inline-flex', visibility: canEdit ? 'visible' : 'hidden', pointerEvents: canEdit ? undefined : 'none' }}>
+              ${button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: trophy, onClick: () => canEdit && onWin(i) })}
+            </span>
             ${side.flatMap((name, at) => [at > 0 && html`<${Text} key=${at} size=${size} color="secondary">+<//>`, player(name)])}
           <//>
         `;
         const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here above' : 'Nobody is checked in';
         return html`
           <${VStack} gap=${3}>
-            <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
-              ${roster.map((name) => {
-                const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
-                // A present player holds a racquet on the court and a phone while waiting for a turn.
-                const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
-                const text = [name, mark(name, stars)].filter(Boolean).join(' ');
-                const card = html`
-                  <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width} height=${36}>
-                    <${HStack} gap=${1} vAlign="center" hAlign="center" height="100%">
-                      ${fa(icons[state])}
-                      <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
-                        ${state === 'Resting' ? html`<em>${text}</em>` : text}
+            <div ref=${rowRef} style=${{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+              ${(split ? [roster.slice(0, 3), roster.slice(3)] : [roster]).filter((group) => group.length).map((group, row) => html`
+                <${HStack} key=${row} gap=${1} vAlign="center" hAlign="center" wrap="nowrap">
+                  ${group.map((name) => {
+                    const state = resting.includes(name) ? 'Resting' : bench.includes(name) ? 'Watching' : court.includes(name) ? 'Playing' : 'Absent';
+                    const icons = { Playing: 'racquet', Watching: 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
+                    const text = [name, mark(name, stars)].filter(Boolean).join(' ');
+                    const card = html`
+                      <${Card} variant=${STATES[state]} padding=${1.5} width=${width} height=${36}>
+                        <${HStack} gap=${1} vAlign="center" hAlign="center" height="100%">
+                          ${fa(icons[state])}
+                          <${Text} size="sm" weight=${state === 'Playing' ? 'bold' : 'normal'} textWrap="nowrap">
+                            ${state === 'Resting' ? html`<em>${text}</em>` : text}
+                          <//>
+                        <//>
                       <//>
-                    <//>
-                  <//>
-                `;
-                const items = Object.keys(STATES).map((label) => ({
-                  label,
-                  icon: fa(label === 'Present' ? 'person-waving' : icons[label]),
-                  endContent: state === label && fa('check'),
-                  onClick: () => state !== label && onState(name, label),
-                }));
-                // Read only, a box still shows the player's state, and it opens no menu.
-                return canEdit ? tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(undefined, `${name}: ${state}`, card, items), name) : card;
-              })}
-            <//>
-            ${bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">${fa('person-walking-arrow-right')} Out:<//><${Text}>${bench.join(', ')}<//><//>`}
+                    `;
+                    const items = Object.keys(STATES).map((label) => ({
+                      label,
+                      icon: fa(icons[label]),
+                      endContent: state === label && fa('check'),
+                      onClick: () => state !== label && onState(name, label),
+                    }));
+                    const face = canEdit ? tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(name, `${name}: ${state}`, card, items), name) : card;
+                    return html`<div key=${name} data-player=${name} style=${{ width, flexShrink: 0 }}>${face}</div>`;
+                  })}
+                <//>
+              `)}
+            </div>
             <${Card} variant="green" padding=${0}>
               <${Floor}>
                 <${VStack} padding=${2} vAlign=${sides.length < 2 ? 'center' : 'between'} hAlign="start" minHeight=${tall}>
@@ -562,14 +586,19 @@
        * rotation among the places that suit who is here. A place whose preference rules it out tonight is dimmed.
        */
       function Dinner({ places, days, isOpen: isShown, onOpenChange }) {
+        const here = days.at(-1) ?? [];
         const pick = dinner(places, days);
+        const rank = (place) => (place === pick ? 0 : isOpen(place, here) ? 1 : 2);
+        const listed = [...places].sort((a, b) => rank(a) - rank(b));
         return html`
           <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info">
             <${DialogHeader} title="Dinner tonight" onOpenChange=${onOpenChange} />
-            <${VStack} gap=${1} padding=${4}>
-              ${places.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
-              ${places.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${!isOpen(place, days.at(-1))} />`)}
-            <//>
+            <div style=${{ maxHeight: '60vh', overflow: 'auto' }}>
+              <${VStack} gap=${1} padding=${4}>
+                ${listed.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
+                ${listed.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${!isOpen(place, days.at(-1))} />`)}
+              <//>
+            </div>
           <//>
         `;
       }
@@ -640,6 +669,7 @@
         // The one open day card. While one is open the table shows that day alone.
         const [opened, setOpened] = useState(null);
         const [back, setBack] = useState(0);
+        // Score, high to low, is the sort the table opens with. That direction has no arrow.
         const [sort, setSort] = useState({ key: 'score', down: true });
         // On a narrow screen every record has its percent on a second line, so the boxes in a column are one size.
         const narrow = useNarrow();
@@ -661,30 +691,30 @@
         const head = (key, label) =>
           tip(`Sort by ${label}`, html`
             <${Link} label=${`Sort by ${label}`} color="secondary" type="supporting" onClick=${() => setSort({ key, down: sort.key !== key || !sort.down })}>
-              <${HStack} gap=${0.5} vAlign="center" hAlign="end" wrap="wrap">
+              <${HStack} gap=${0.5} vAlign="center" hAlign="center" wrap="wrap">
                 <${Text} type="supporting" color="secondary" textWrap="nowrap">${label}<//>
-                ${sort.key === key && fa(sort.down ? 'arrow-down' : 'arrow-up')}
+                ${sort.key === key && !sort.down && fa('arrow-up')}
               <//>
             <//>
           `);
         const player = (r) => html`<${HStack} gap=${0.5} vAlign="center"><${Text} weight="bold" textWrap="nowrap">${r.player}<//>${mark(r.player, stars)}<//>`;
         // Every tinted box in a row is one height, the score's included: on a phone that is a record's two lines.
         const tall = narrow ? 44 : undefined;
-        const score = (r) => html`<${HStack} hAlign="end" vAlign="center" minHeight=${tall} style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>`;
+        const score = (r) => html`<${HStack} hAlign="center" vAlign="center" minHeight=${tall} style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>`;
         // An even player wins a third of triples and half of anything else. The total counts as a half too.
         const even = (game) => (game === 'Triples' ? 1 / 3 : 1 / 2);
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${Record} gap=${0.5} hAlign="end" vAlign="center" minHeight=${tall} style=${shade(against(rate(r, game), even(game)), true)}>
+                <${Record} gap=${0.5} hAlign="center" vAlign="center" minHeight=${tall} style=${shade(against(rate(r, game), even(game)), true)}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
               `
-            : html`<${Text} color="disabled">–<//>`;
+            : html`<${HStack} hAlign="center" vAlign="center" minHeight=${tall}><${Text} color="disabled">–<//><//>`;
         // Each column's share of the width is also its floor. Together the floors fit a 360px phone, inside the card's border.
         const BOX = 55; // The five number columns are one width, so their boxes are one size.
-        const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'end' });
+        const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'center' });
         const columns = [
           { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(67), align: 'start', renderCell: player },
           ...['Singles', 'Doubles', 'Triples', 'Total'].map((game) => ({ key: game, header: head(game, game), ...wide(BOX), renderCell: record(game) })),
@@ -724,32 +754,25 @@
         `;
       }
 
-      /** How scoring works, written from the points on the `Scoring` tab: the games it lists, most points first. */
+      /** The points on the Scoring tab, as a table: each game, what a win pays, and what a loss costs. */
       function ScoreNote({ table, isOpen, onOpenChange }) {
-        const shapes = { Triples: [['A'], ['B'], ['C']], Singles: [['A'], ['B']], Doubles: [['A', 'B'], ['C', 'D']] };
-        const games = orderBy(Object.keys(shapes).filter((game) => game in table), (game) => -table[game]);
-        const colors = ['purple', 'blue', 'teal'];
+        const shapes = { Singles: [['A'], ['B']], Triples: [['A'], ['B'], ['C']], Doubles: [['A', 'B'], ['C', 'D']] };
+        const rows = ['Singles', 'Triples', 'Doubles'].filter((game) => game in table).map((game) => {
+          const sides = shapes[game];
+          const points = matchPoints({ sides, win: 0, game }, table);
+          return { game, win: signed(points.A), loss: signed(points[sides.slice(1).flat()[0]]) };
+        });
+        const cell = (text) => html`<${HStack} hAlign="center"><${Text} hasTabularNumbers>${text}<//><//>`;
+        const columns = [
+          { key: 'game', header: html`<${Text} type="supporting" color="secondary">Game<//>`, align: 'start', renderCell: (row) => html`<${Text}>${row.game}<//>` },
+          { key: 'win', header: html`<${Text} type="supporting" color="secondary">Win<//>`, align: 'center', renderCell: (row) => cell(row.win) },
+          { key: 'loss', header: html`<${Text} type="supporting" color="secondary">Loss<//>`, align: 'center', renderCell: (row) => cell(row.loss) },
+        ];
         return html`
           <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
-            <${DialogHeader} title="Scoring" onOpenChange=${onOpenChange} />
-            <${VStack} gap=${2} padding=${4}>
-              <${Text}>Winning from hardest to easiest:<//>
-              <${Text} weight="bold">${games.join(' > ')}<//>
-              ${games.map((game, i) => {
-                const sides = shapes[game];
-                const points = matchPoints({ sides, win: 0, game }, table);
-                const losers = sides.slice(1).flat();
-                const each = (team, one) => (team.length > 1 ? `each for the two ${one}s` : `for ${one}`);
-                return html`
-                  <${HStack} key=${game} gap=${1} vAlign="center" wrap="wrap">
-                    <${Badge} label=${`${i + 1}. ${game}`} variant=${colors[i]} />
-                    <${Points} score=${points.A} />
-                    <${Text}>${each(sides[0], 'winner')};<//>
-                    <${Points} score=${points[losers[0]]} />
-                    <${Text}>${each(losers, 'loser')}<//>
-                  <//>
-                `;
-              })}
+            <${DialogHeader} title="Scoring table" onOpenChange=${onOpenChange} />
+            <${VStack} padding=${4}>
+              <${Table} data=${rows} columns=${columns} idKey="game" density="compact" />
             <//>
           <//>
         `;
@@ -827,8 +850,15 @@
         };
         // A change while a game is on keeps the court as it stands wherever it can. See `plan`.
         const arrange = (playing, options, rest) => setLineup(plan(playing, dayMatches, { sides, ...options }), rest);
-        const setState = (name, state) =>
-          arrange(without(here, name).concat(state === 'Present' ? name : []), { first: [name] }, without(resting, name).concat(state === 'Resting' ? name : []));
+        const setState = (name, state) => {
+          const rest = without(resting, name).concat(state === 'Resting' ? name : []);
+          const playing = uniq([...without(here, name), ...(state === 'Absent' || state === 'Resting' ? [] : [name])]);
+          if (state === 'Watching') {
+            arrange(playing, { out: [name] }, rest);
+            return;
+          }
+          arrange(playing, state === 'Playing' ? { first: [name] } : {}, rest);
+        };
         const sitOut = (name, swapWith) => arrange(here, { out: [name], first: [swapWith] });
         const reshuffle = () => setLineup(shuffled(here, dayMatches, sides));
         const win = (i) => {
