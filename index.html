@@ -257,7 +257,11 @@
       const TABS = Object.keys(HEADS);
       const GOLD = '#f2b10c'; // The trophy.
       // What a player can be today, and the color of their box.
-      const STATES = { Playing: 'blue', Watching: 'yellow', Resting: 'orange', Absent: 'gray' };
+      const STATES = { Playing: 'blue', Watching: 'purple', Resting: 'orange', Absent: 'gray' };
+      // And its icon: a racquet, a chair, a recliner, and a crossed-out person.
+      const ICONS = { Playing: ['racquet'], Watching: ['chair', 'duotone fa-regular'], Resting: ['person-seat-reclined'], Absent: ['user-slash'] };
+      // Astryx has no brown card, so a resting player's orange card takes the theme's brown.
+      const BROWN = { '--color-background-orange': 'color-mix(in srgb, var(--color-data-categorical-brown) 45%, transparent)' };
 
       const html = htm.bind(createElement);
       // Every icon is Font Awesome duotone, except a brand's logo, which has one style.
@@ -525,8 +529,8 @@
           return !canEdit
             ? text
             : menu(name, `${name}: sit out or swap`, text, [
-                { label: 'Sit Out', icon: fa('mobile-screen-button'), onClick: () => onSit(name) },
-                { label: 'Sit Out & Rest', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
+                { label: 'Sit Out', icon: fa(...ICONS.Watching), onClick: () => onSit(name) },
+                { label: 'Sit Out & Rest', icon: fa(...ICONS.Resting), onClick: () => onState(name, 'Resting') },
                 ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onSit(name, other) })),
               ]);
         };
@@ -547,13 +551,12 @@
                 <${HStack} key=${row} gap=${1} vAlign="center" hAlign="center" wrap="nowrap">
                   ${group.map((name) => {
                     const state = resting.includes(name) ? 'Resting' : bench.includes(name) ? 'Watching' : court.includes(name) ? 'Playing' : 'Absent';
-                    const icons = { Playing: 'racquet', Watching: 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
                     const text = [name, mark(name, stars)].filter(Boolean).join(' ');
                     const card = html`
                       <${Card} variant=${STATES[state]} padding=${1.5} width=${width} height=${36}>
                         <${HStack} gap=${1} vAlign="center" hAlign="center" height="100%">
-                          ${fa(icons[state])}
-                          <${Text} size="sm" weight=${state === 'Playing' ? 'bold' : 'normal'} textWrap="nowrap">
+                          ${fa(...ICONS[state])}
+                          <${Text} size="sm" weight=${state === 'Playing' ? 'bold' : 'normal'} hasStrikethrough=${state === 'Absent'} textWrap="nowrap">
                             ${state === 'Resting' ? html`<em>${text}</em>` : text}
                           <//>
                         <//>
@@ -561,12 +564,12 @@
                     `;
                     const items = Object.keys(STATES).map((label) => ({
                       label,
-                      icon: fa(icons[label]),
+                      icon: fa(...ICONS[label]),
                       endContent: state === label && fa('check'),
                       onClick: () => state !== label && onState(name, label),
                     }));
                     const face = canEdit ? tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(name, `${name}: ${state}`, card, items), name) : card;
-                    return html`<div key=${name} data-player=${name} style=${{ width, flexShrink: 0 }}>${face}</div>`;
+                    return html`<div key=${name} data-player=${name} style=${{ width, flexShrink: 0, ...BROWN }}>${face}</div>`;
                   })}
                 <//>
               `)}
