@@ -243,7 +243,8 @@
       const CHAT = 'https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t';
       const COMMIT = '__GIT_SHA__'; // `npm run site` writes the commit here.
       const ZONE = 'America/New_York';
-      const TABS = ['Players', 'Matches', 'Scoring', 'Restaurants'];
+      const HEADS = { Players: 'Players', Matches: 'Date', Scoring: 'Game', Restaurants: 'Name' }; // Each tab and its first header.
+      const TABS = Object.keys(HEADS);
       const GOLD = '#f2b10c'; // The trophy.
       // What a player can be today, and the color of their box.
       const STATES = { Present: 'blue', Resting: 'orange', Absent: 'gray' };
@@ -255,9 +256,11 @@
 
       // ---- The sheet ----
 
+      /** Every row of a tab from the sheet's public export, the header row first. */
       const csv = async (tab, headers = 1) => {
         const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=${headers}&sheet=${tab}`);
-        return Papa.parse(await res.text(), { skipEmptyLines: true }).data.slice(headers);
+        if (!res.ok) throw new Error(`The sheet answered ${res.status}`);
+        return Papa.parse(await res.text(), { skipEmptyLines: true }).data;
       };
       // The web app URL of apps-script/Code.gs is kept in the sheet, in any cell of the `Script` tab, so deploying the
       // script changes nothing here. Without one the page reads the public sheet and cannot change it. `?api=<url>` uses
@@ -267,8 +270,20 @@
       const API = new URLSearchParams(location.search).get('api') ?? (await deployed());
       const load = async () => {
         if (API) return (await fetch(API)).json();
-        return Object.fromEntries(await Promise.all(TABS.map(async (tab) => [tab, await csv(tab)])));
+        // Google answers for a tab that does not exist with the first tab, so a tab counts only when its first header matches.
+        const tab = async (name) => (([head, ...rows]) => (head?.[0] === HEADS[name] ? rows : undefined))(await csv(name));
+        return Object.fromEntries(await Promise.all(TABS.map(async (name) => [name, await tab(name)])));
       };
+
+      /** What is wrong with the loaded sheet, as sentences. A missing tab or an empty one stops the page; a bad row does not. */
+      const faults = (data) => {
+        const missing = TABS.filter((tab) => !Array.isArray(data?.[tab]));
+        if (missing.length) return { stop: true, list: missing.map((tab) => `The ${tab} tab is missing.`) };
+        const bad = data.Matches.flatMap((row, at) => (parseMatches([row]).length ? [] : [at + 2]));
+        const empty = [!data.Players.length && 'The Players tab has no players.', !Object.keys(pointTable(data.Scoring)).length && 'The Scoring tab has no points.'].filter(Boolean);
+        return { stop: empty.length > 0, list: [...empty, ...(bad.length ? [`The Matches tab has rows the page cannot read and leaves out: ${bad.join(', ')}.`] : [])] };
+      };
+      const NO_SCRIPT = 'The sheet’s Script tab has no web app URL, so changes cannot be saved. The sheet’s owner must deploy the script and put its URL there.';
 
       // Changes go out one at a time. Each carries the `rev` of the sheet it was made from, and the
       // script refuses it when another phone got there first. After one fails, the changes queued
@@ -704,7 +719,11 @@
 
         const now = DateTime.now().setZone(ZONE);
         const today = now.toISODate();
-        const canEdit = !!API && !locked;
+        // The sheet loaded, but it is not what the page expects: say what is wrong, and stop when nothing can be shown.
+        const wrong = faults(data);
+        const fault = wrong.list.length > 0 && html`<${Banner} status="error" icon=${fa('triangle-exclamation')} title="The sheet is not as expected" description=${wrong.list.join(' ')} />`;
+        if (wrong.stop) return fault;
+        const canEdit = !locked;
         const matches = parseMatches(data.Matches);
         const table = pointTable(data.Scoring);
         const places = data.Restaurants.map(([name, cuisine, preferences = '', where = '']) => ({ name, cuisine, preferences, where }));
@@ -741,6 +760,8 @@
         };
         const snapshot = () => ({ Players: data.Players, Matches: data.Matches });
         const save = (set) => {
+          // Every control shows without a script, and a change then says why it cannot be saved.
+          if (!API) return toast({ body: NO_SCRIPT, type: 'error', isAutoHide: true });
           setSteps({ undo: [...steps.undo, snapshot()], redo: [] });
           write(set);
         };
@@ -783,7 +804,8 @@
                 <//>
               <//>
 
-              ${!API && html`<${Banner} status="info" icon=${fa('circle-info')} title="Read only" description="The sheet’s script is not connected, so nothing can be changed here." />`}
+              ${fault}
+              ${!API && html`<${Banner} status="warning" icon=${fa('triangle-exclamation')} title="Changes cannot be saved" description=${NO_SCRIPT} />`}
 
               <${HStack} gap=${1} vAlign="center" wrap="wrap">
                 <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
@@ -792,7 +814,7 @@
                     ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
                     ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
                     ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: sides.flat().length !== 4, onClick: reshuffle })}
-                    ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { isDisabled: !API, onClick: toggleLock })}
+                    ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { onClick: toggleLock })}
                   <//>
                 <//>
               <//>

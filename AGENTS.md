@@ -41,7 +41,9 @@ npm run site  # writes _site/index.html with the commit hash filled in
 
 <https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48>
 
-Every tab has one header row. The page reads cells by position, not by header name.
+Every tab has one header row. The page reads cells by position, not by header name, except that it knows a tab by its first header: `Players`, `Date`, `Game`, `Name`.
+
+The page checks the sheet each time it loads it and says what is wrong in a red banner. With no answer from Google it says the sheet could not be loaded. A missing tab, no players, or no points on `Scoring` stops the page, with the tab named. A `Matches` row it cannot read (a bad date, fewer than two sides, or no winner) is left out, and the banner lists the row numbers above the rest of the page.
 
 | Tab | Columns | Notes |
 | --- | --- | --- |
@@ -59,7 +61,7 @@ The app replaces all rows of a tab when it writes one, as text. A row with an em
 
 To install or update it: open the sheet, then Extensions > Apps Script, replace `Code.gs` with the file, then Deploy > New deployment > Web app, with Execute as: Me and Who has access: Anyone. Put the `/exec` URL on the sheet's `Script` tab, in `A2`. For a later change use Deploy > Manage deployments > Edit > Version: New version, which keeps the URL.
 
-Nothing can write to a Google Sheet without signing in, even one shared as "Anyone with the link can edit". That is why the script exists. The page finds the script through the sheet: when it opens, it reads the `Script` tab and uses the first cell that is a `https://script.google.com/macros/s/.../exec` URL. So a new deployment needs no change to the code. While that tab is missing or holds no such URL, the page reads the sheet's public CSV export and every control that changes something is off.
+Nothing can write to a Google Sheet without signing in, even one shared as "Anyone with the link can edit". That is why the script exists. The page finds the script through the sheet: when it opens, it reads the `Script` tab and uses the first cell that is a `https://script.google.com/macros/s/.../exec` URL. So a new deployment needs no change to the code. While that tab is missing or holds no such URL, the page reads the sheet's public CSV export. Every control still shows and can be tapped. A warning under the title says changes cannot be saved and why, and a change shows the same message and is not made.
 
 ## How the page looks
 
@@ -73,7 +75,7 @@ The owner wants the page to keep this layout, top to bottom:
 6. All / Year / Month, then the stats table in a bordered card, which sets it apart from the page like a day's card. A cell is wins/played with the percent in dim parentheses, such as `12/14 (86%)`. On a screen narrower than 600px every percent is under its record, so the boxes in a column are one size. On a wider one every percent is beside it. Each record has a tint from red at 0% through yellow to green at 100%. Yellow is the rate an even player would have: 33% for triples and 50% for singles, doubles, and the total. A score is tinted by rank: zero is yellow, the best gain is full green, and the worst loss is full red.
 7. The count of days and matches with the scoring note button, then one collapsible card for each day, newest first. A card's header is one line: the date as `Tue, 01-Dec-26`, the match count, and each player's score tag at the right edge. All cards start closed and only one is open at a time. A result too long for one line breaks before `beat`, never between a name and its points. An open card lists its matches with a blue button to change the winner and a red trash button to delete, and while it is open the stats table above shows that day alone, and the date appears as a fourth, selected choice after All / Year / Month. Closing it, or picking a period, brings the period's stats back.
 
-A score is a tag with the same tint as the stats table: green for a gain, red for a loss, yellow for zero. In a day's summary the tags are tinted by rank among that day's scores, so a small loss is orange and the worst is red. One function, `shade`, colors every number on the page. In read-only mode the trophies and every button that changes something are hidden. The players' boxes and the Out row still show, and a box opens no menu. While the page has no script to write through, a notice under the title says it is read only and why.
+A score is a tag with the same tint as the stats table: green for a gain, red for a loss, yellow for zero. In a day's summary the tags are tinted by rank among that day's scores, so a small loss is orange and the worst is red. One function, `shade`, colors every number on the page. In read-only mode the trophies and every button that changes something are hidden. The players' boxes and the Out row still show, and a box opens no menu. Read-only mode is only the eye button's choice. A page with no script to write through is not in it: see The script.
 
 ## How the app behaves
 
