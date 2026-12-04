@@ -283,11 +283,22 @@
       };
       const NO_SCRIPT = 'This page has no script to write to the sheet, so changes cannot be saved.';
 
+      // The last sheet this phone loaded from the same place, kept so the next visit has something to show while it loads.
+      // A change made from it carries its old `rev`, so the script refuses the change if the sheet has moved on.
+      const MEMORY = `sheet ${API}`;
+      const REMEMBERED = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(MEMORY)) ?? undefined;
+        } catch {
+          return undefined;
+        }
+      })();
+
       // Changes go out one at a time. Each carries the `rev` of the sheet it was made from, and the
       // script refuses it when another phone got there first. After one fails, the changes queued
       // behind it are dropped, because they were made from a sheet that is gone.
       const STALE = 'Someone else just changed the sheet. Try again.';
-      const sync = { rev: undefined, busy: 0, dropped: 0, queue: Promise.resolve() };
+      const sync = { rev: REMEMBERED?.rev, busy: 0, dropped: 0, queue: Promise.resolve() };
       const send = (set, dropped = sync.dropped) => {
         const sent = sync.queue.then(async () => {
           if (dropped !== sync.dropped) return;
@@ -739,10 +750,13 @@
         const [note, setNote] = useState(false);
         const [ask, setAsk] = useState(null);
         const { data, error, mutate } = useSWR('sheet', load, {
+          // The page opens at once with the sheet as this phone last saw it, and the fresh one replaces it when it arrives.
+          fallbackData: REMEMBERED,
           refreshInterval: 10000,
           isPaused: () => sync.busy > 0,
           // A change made on another phone ends this phone's undo history.
           onSuccess: (fresh) => {
+            localStorage.setItem(MEMORY, JSON.stringify(fresh));
             if (fresh.rev === sync.rev) return;
             sync.rev = fresh.rev;
             setSteps({ undo: [], redo: [] });
