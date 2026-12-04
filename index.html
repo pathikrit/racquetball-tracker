@@ -235,10 +235,6 @@
       import { Tooltip } from '@astryxdesign/core/Tooltip';
       import { VStack } from '@astryxdesign/core/VStack';
 
-      // The web app URL of apps-script/Code.gs. While it is empty the page reads the public sheet
-      // and cannot change it. `?api=<url>` uses another script, and `?api=` none.
-      const API_URL = '';
-      const API = new URLSearchParams(location.search).get('api') ?? API_URL;
       const SHEET = 'https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48';
       const RESTAURANTS_GID = 516044777; // The Restaurants tab, for the edit button.
       // Browser key for restaurant hours from Google Places. Limited to https://vtlinh.github.io, so hours show only on the published page.
@@ -259,10 +255,16 @@
 
       // ---- The sheet ----
 
-      const csv = async (tab) => {
-        const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=1&sheet=${tab}`);
-        return Papa.parse(await res.text(), { skipEmptyLines: true }).data.slice(1);
+      const csv = async (tab, headers = 1) => {
+        const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=${headers}&sheet=${tab}`);
+        return Papa.parse(await res.text(), { skipEmptyLines: true }).data.slice(headers);
       };
+      // The web app URL of apps-script/Code.gs is kept in the sheet, in any cell of the `Script` tab, so deploying the
+      // script changes nothing here. Without one the page reads the public sheet and cannot change it. `?api=<url>` uses
+      // another script, and `?api=` none.
+      const WEB_APP = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+      const deployed = async () => (await csv('Script', 0).catch(() => [])).flat().find((cell) => WEB_APP.test(cell)) ?? '';
+      const API = new URLSearchParams(location.search).get('api') ?? (await deployed());
       const load = async () => {
         if (API) return (await fetch(API)).json();
         return Object.fromEntries(await Promise.all(TABS.map(async (tab) => [tab, await csv(tab)])));
