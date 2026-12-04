@@ -414,35 +414,33 @@
         const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here above' : 'Nobody is checked in';
         return html`
           <${VStack} gap=${3}>
-            ${canEdit &&
-            html`
-              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
-                ${roster.map((name) => {
-                  const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
-                  // A present player holds a racquet on the court and a phone while waiting for a turn.
-                  const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
-                  const text = [name, mark(name, stars)].filter(Boolean).join(' ');
-                  const card = html`
-                    <${Card} variant=${STATES[state]} padding=${1.5} width=${width}>
-                      <${HStack} gap=${1} vAlign="center" hAlign="center">
-                        ${fa(icons[state])}
-                        <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
-                          ${state === 'Resting' ? html`<em>${text}</em>` : text}
-                        <//>
+            <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
+              ${roster.map((name) => {
+                const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
+                // A present player holds a racquet on the court and a phone while waiting for a turn.
+                const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
+                const text = [name, mark(name, stars)].filter(Boolean).join(' ');
+                const card = html`
+                  <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width}>
+                    <${HStack} gap=${1} vAlign="center" hAlign="center">
+                      ${fa(icons[state])}
+                      <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
+                        ${state === 'Resting' ? html`<em>${text}</em>` : text}
                       <//>
                     <//>
-                  `;
-                  const items = Object.keys(STATES).map((label) => ({
-                    label,
-                    icon: fa(label === 'Present' ? 'person-waving' : icons[label]),
-                    endContent: state === label && fa('check'),
-                    onClick: () => state !== label && onState(name, label),
-                  }));
-                  return tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(undefined, `${name}: ${state}`, card, items), name);
-                })}
-              <//>
-            `}
-            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">${fa('person-walking-arrow-right')} Out:<//><${Text}>${bench.join(', ')}<//><//>`}
+                  <//>
+                `;
+                const items = Object.keys(STATES).map((label) => ({
+                  label,
+                  icon: fa(label === 'Present' ? 'person-waving' : icons[label]),
+                  endContent: state === label && fa('check'),
+                  onClick: () => state !== label && onState(name, label),
+                }));
+                // Read only, a box still shows the player's state, and it opens no menu.
+                return canEdit ? tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(undefined, `${name}: ${state}`, card, items), name) : card;
+              })}
+            <//>
+            ${bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">${fa('person-walking-arrow-right')} Out:<//><${Text}>${bench.join(', ')}<//><//>`}
             <${Card} variant="green" padding=${0}>
               <${Floor}>
                 <${VStack} padding=${2} vAlign=${sides.length < 2 ? 'center' : 'between'} hAlign="start" minHeight=${tall}>
@@ -784,6 +782,8 @@
                   ${link('This version on GitHub', ['github', 'brands'], /^[0-9a-f]{40}$/.test(COMMIT) ? `${REPO}/commit/${COMMIT}` : REPO)}
                 <//>
               <//>
+
+              ${!API && html`<${Banner} status="info" icon=${fa('circle-info')} title="Read only" description="The sheet’s script is not connected, so nothing can be changed here." />`}
 
               <${HStack} gap=${1} vAlign="center" wrap="wrap">
                 <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
