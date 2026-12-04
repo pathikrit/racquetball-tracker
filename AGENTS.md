@@ -39,7 +39,7 @@ npm run site  # writes _site/index.html with the commit hash filled in
 
 ## The sheet
 
-<https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48>
+<https://docs.google.com/spreadsheets/d/109RhqZoesws9rdQiX4wP1U4RWSdd_4pGlFx_hef0e7s>
 
 Every tab has one header row. The page reads cells by position, not by header name, except that it knows a tab by its first header: `Players`, `Date`, `Game`, `Name`.
 
