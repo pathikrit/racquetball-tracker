@@ -402,11 +402,31 @@
        * the right. Left to right they are the broken receiving line, the short line, and the service line.
        * In the service zone between the last two, a line near each side wall marks a doubles box and one
        * further in marks a drive serve. The ball rallies in the space to the right of the names, so it
-       * bounces off them instead of passing through, and it changes color.
+       * bounces off them instead of passing through. It changes color, and its last two looks are a
+       * blue/black half and a red/black half, each spinning clockwise around its center.
        */
       function Floor({ children }) {
         const still = useReducedMotion();
-        const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
+        // Six solid colors, then a blue/black half and a red/black half. Each look holds, then blends, across one loop.
+        const looks = BALL_COLORS.length + 2;
+        const cycle = looks * 3;
+        const shown = [...BALL_COLORS, BALL_COLORS[1], BALL_COLORS[4]];
+        const colors = [];
+        const colorAt = [];
+        shown.forEach((color, i) => {
+          colors.push(color, color);
+          colorAt.push(i / looks, (i + 0.5) / looks);
+        });
+        colors.push(BALL_COLORS[0]);
+        colorAt.push(1);
+        // A half is on for its own share of the loop, and spins clockwise around the ball's center.
+        const halfWindow = (i) => {
+          const start = i / looks;
+          const end = (i + 1) / looks;
+          return end >= 1
+            ? { opacity: [0, 0, 1, 1, 0], times: [0, start, start + 0.0001, 0.999, 1] }
+            : { opacity: [0, 0, 1, 1, 0, 0], times: [0, start, start + 0.0001, end, end + 0.0001, 1] };
+        };
         const round = { width: BALL, height: BALL, borderRadius: '50%' };
         // One moving dot: the ball itself, or a faint copy that starts later and so stays that far behind.
         const dot = (delay, opacity, inside) => html`
@@ -414,16 +434,29 @@
             key=${delay}
             style=${{ ...round, position: 'absolute', left: '55%', top: '40%', opacity, color: BALL_COLORS[0], backgroundColor: inside ? undefined : 'currentColor' }}
             animate=${still ? undefined : { left: path('left').values, top: path('top').values, color: colors }}
-            transition=${rally(delay)}
+            transition=${still ? undefined : { ...rally(delay), color: loop(cycle, { delay, times: colorAt }) }}
           >
             ${inside}
           <//>
         `;
         // The ball's look sits inside two squashing layers, one for each pair of walls, so both squashes can show at once.
         // The moving dot carries the color as its text color, and the innermost layer paints with it.
+        const half = (pair, i) => {
+          const face = { opacity: halfWindow(i).opacity, rotate: [0, 360] };
+          return html`
+            <${motion.div}
+              key=${pair[0]}
+              style=${{ ...round, position: 'absolute', inset: 0, backgroundImage: `${BALL_SHINE}, conic-gradient(${pair[0]} 0 180deg, ${pair[1]} 180deg 360deg)` }}
+              animate=${still ? { opacity: 0 } : face}
+              transition=${still ? undefined : { opacity: loop(cycle, { times: halfWindow(i).times }), rotate: loop(1.5) }}
+            />
+          `;
+        };
         const ball = html`
           <${motion.div} style=${round} ...${still ? {} : squash('left')}>
-            <${motion.div} style=${{ ...round, backgroundColor: 'currentColor', backgroundImage: BALL_SHINE, boxShadow: BALL_SHADOW }} ...${still ? {} : squash('top')} />
+            <${motion.div} style=${{ ...round, position: 'relative', backgroundColor: 'currentColor', backgroundImage: BALL_SHINE, boxShadow: BALL_SHADOW }} ...${still ? {} : squash('top')}>
+              ${[[BALL_COLORS[1], BALL_COLORS[5]], [BALL_COLORS[4], BALL_COLORS[5]]].map((pair, i) => half(pair, BALL_COLORS.length + i))}
+            <//>
           <//>
         `;
         const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
