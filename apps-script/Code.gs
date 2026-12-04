@@ -18,7 +18,7 @@
  * @OnlyCurrentDoc
  */
 
-const READ =['Players', 'Matches', 'Scoring', 'Restaurants'];
+const READ = ['Players', 'Matches', 'Scoring', 'Restaurants'];
 const WRITE = ['Players', 'Matches'];
 
 function doGet() {
