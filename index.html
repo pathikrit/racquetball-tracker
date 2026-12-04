@@ -240,6 +240,7 @@
       import { IconButton } from '@astryxdesign/core/IconButton';
       import { Link } from '@astryxdesign/core/Link';
       import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+      import { StackItem } from '@astryxdesign/core/Stack';
       import { Spinner } from '@astryxdesign/core/Spinner';
       import { proportional, Table } from '@astryxdesign/core/Table';
       import { Text } from '@astryxdesign/core/Text';
@@ -650,15 +651,17 @@
         const card = html`
           <${ClickableCard} label=${label} href=${map} target="_blank" variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
             <${HStack} gap=${1} vAlign="center" hAlign="between">
+              <${StackItem} size="fill">
               <${VStack} gap=${0}>
-                <${HStack} gap=${1} vAlign="center" wrap="wrap">
-                  <${Text}>
-                    <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
-                    ${place.cuisine && html`<${Text} size="sm" color="secondary">${` (${place.cuisine})`}<//>`}
-                  <//>
+                <${Text} maxLines=${1} hasTruncateTooltip=${false}>
+                  <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
+                  ${place.cuisine && html`<${Text} size="sm" color="secondary">${` (${place.cuisine})`}<//>`}
+                <//>
+                <${HStack} gap=${1} vAlign="center">
+                  ${note && html`<${Text} type="supporting" color="secondary" maxLines=${1} hasTruncateTooltip=${false}>${note}<//>`}
                   ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
                 <//>
-                ${note && html`<${Text} type="supporting" color="secondary">${note}<//>`}
+              <//>
               <//>
               <${HStack} gap=${0.5} vAlign="center">
                 ${link(`Share ${place.name} on WhatsApp`, ['whatsapp', 'brands'], `https://wa.me/?text=${encodeURIComponent(message)}`, { size: 'sm' })}
@@ -861,13 +864,21 @@
         const rows = orderBy(Object.keys(shapes).filter((game) => game in table), (game) => table[game], 'desc').map((game) => {
           const sides = shapes[game];
           const points = matchPoints({ sides, win: 0, game }, table);
-          return { game, win: signed(points.A), loss: signed(points[sides.slice(1).flat()[0]]) };
+          return { game, win: points.A, loss: points[sides.slice(1).flat()[0]] };
         });
-        const cell = (text) => html`<${HStack} hAlign="center"><${Text} hasTabularNumbers>${text}<//><//>`;
+        // The same green and red tag as a score anywhere else on the page.
+        const cell = (score) => html`<${HStack} hAlign="center"><${Points} score=${score} /><//>`;
+        // A number column's header is two lines, so both fit on a phone and neither is cut.
+        const head = (label) => html`
+          <${VStack} gap=${0} hAlign="center">
+            <${Text} type="supporting" color="secondary">${label}<//>
+            <${Text} type="supporting" color="secondary" textWrap="nowrap">(per player)<//>
+          <//>
+        `;
         const columns = [
           { key: 'game', header: html`<${Text} type="supporting" color="secondary">Game<//>`, align: 'start', renderCell: (row) => html`<${Text}>${row.game}<//>` },
-          { key: 'win', header: html`<${Text} type="supporting" color="secondary">Win<//>`, align: 'center', renderCell: (row) => cell(row.win) },
-          { key: 'loss', header: html`<${Text} type="supporting" color="secondary">Loss<//>`, align: 'center', renderCell: (row) => cell(row.loss) },
+          { key: 'win', header: head('Win'), align: 'center', renderCell: (row) => cell(row.win) },
+          { key: 'loss', header: head('Loss'), align: 'center', renderCell: (row) => cell(row.loss) },
         ];
         return html`
           <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
