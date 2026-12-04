@@ -646,7 +646,7 @@
               <${VStack} gap=${0}>
                 <${Text}>
                   <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
-                  ${place.cuisine && html`<${Text} color="secondary">${` ${place.cuisine}`}<//>`}
+                  ${place.cuisine && html`<${Text} size="sm" color="secondary">${` (${place.cuisine})`}<//>`}
                 <//>
                 ${note && html`<${Text} type="supporting" color="secondary">${note}<//>`}
               <//>
@@ -709,7 +709,7 @@
         // before `beat`.
         const side = (names, points, weight) =>
           names.flatMap((name, at) => [
-            at > 0 && html`<${Text} key=${`and ${name}`} color="secondary">&<//>`,
+            at > 0 && html`<${Text} key=${`and ${name}`} color="secondary">+<//>`,
             html`<${Points} key=${name} score=${points[name]} name=${name} weight=${weight} />`,
           ]);
         const result = (m, i) => {
@@ -735,7 +735,7 @@
               html`
                 <${HStack} gap=${0.5}>
                   ${button('Change the winner', 'right-left', { onClick: () => onWinner(m, (m.win + 1) % m.sides.length) })}
-                  ${button('Delete this result', 'trash', { variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
+                  ${button('Delete this result', 'trash', { variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' + ')} beat ${losers.flat().join(' + ')}`) })}
                 <//>
               `}
             <//>
