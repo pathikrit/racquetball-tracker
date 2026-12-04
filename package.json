@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "serve": "npx --yes http-server -c-1 -p 8080 .",
-    "icons": "node tools/make-icons.mjs"
+    "dev": "browser-sync start --server --files index.html --startPath '/?api=' --no-notify --no-ghost-mode",
+    "site": "rm -rf _site && mkdir _site && sed \"s/__GIT_SHA__/$(git rev-parse HEAD)/g\" index.html > _site/index.html && touch _site/.nojekyll"
+  },
+  "devDependencies": {
+    "browser-sync": "3.0.4"
   }
 }

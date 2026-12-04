@@ -2,147 +2,815 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#131b1e" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Racquetball Tracker" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Racquetball Tracker</title>
-    <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="stylesheet" href="css/styles.css?v=71" />
-  </head>
-  <body>
-    <main>
-      <header class="top">
-        <div class="brand-row">
-          <h1>Racquetball Tracker</h1>
-          <div class="links">
-            <a
-              class="btn"
-              href="https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="WhatsApp group"
-              data-icon="whatsapp"
-            ></a>
-            <a
-              class="btn"
-              href="https://github.com/vtlinh/racquetball-tracker"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="GitHub repository"
-              data-icon="github"
-            ></a>
-            <a class="version" id="buildLink" data-sha="__GIT_SHA__" hidden></a>
-          </div>
-        </div>
-        <div class="tool-row">
-          <div class="day-nav">
-            <button class="btn" id="prevDay" title="Previous day with results" data-icon="left"></button>
-            <div class="day-label" id="dayLabel">
-              <span id="dayText"></span>
-              <input type="date" id="dayPick" aria-label="Pick a day" />
-            </div>
-            <button class="btn" id="nextDay" title="Next day, or today" data-icon="right"></button>
-          </div>
-          <nav class="actions" aria-label="Actions">
-            <button class="btn" id="undoBtn" title="Undo last result change" data-icon="undo"></button>
-            <button class="btn" id="redoBtn" title="Redo" data-icon="redo" hidden></button>
-            <button class="btn" id="shuffleBtn" title="Reshuffle teams" data-icon="shuffle"></button>
-            <button class="btn" id="readBtn" title="Read only" aria-pressed="false" data-icon="eye"></button>
-          </nav>
-        </div>
-      </header>
-
-      <section id="court" class="match"></section>
-      <div id="outRow" class="out-row"></div>
-
-      <section class="players" id="players" aria-label="Players"></section>
-
-      <div class="meal">
-        <p id="mealText" class="meal-text">No restaurant yet</p>
-        <button type="button" class="btn text" id="mealMore" hidden>Show more</button>
-        <button class="btn" id="mealBtn" title="Edit restaurants" data-icon="utensils"></button>
-      </div>
-      <ul id="mealChoices" class="meal-more" hidden></ul>
-
-      <section class="stats-sec" aria-label="Stats">
-        <div class="stats-bar">
-          <div class="seg" id="statsSeg">
-            <button class="btn text" data-scope="all" title="All time">All</button>
-            <button class="btn text" data-scope="year">Year</button>
-            <button class="btn text" data-scope="month">Month</button>
-          </div>
-          <div class="period">
-            <button class="btn" id="prevPeriod" title="Previous" data-icon="left"></button>
-            <span id="periodLabel"></span>
-            <button class="btn" id="nextPeriod" title="Next" data-icon="right"></button>
-          </div>
-        </div>
-        <div id="statsBody"></div>
-        <p class="note" id="statsNote"></p>
-        <div id="daysList" class="days"></div>
-      </section>
-    </main>
-
-    <div id="toast" class="toast" role="status" hidden></div>
-
-    <dialog id="scoreDlg" class="ask score-help">
-      <div id="scoreHelp"></div>
-      <div class="ask-row">
-        <button type="button" class="btn text" data-score="close">Close</button>
-      </div>
-    </dialog>
-
-    <dialog id="readDlg" class="ask">
-      <p>Exit read-only mode?</p>
-      <div class="ask-row">
-        <button type="button" class="btn text" data-read="no">No</button>
-        <button type="button" class="btn text" data-read="yes">Yes</button>
-      </div>
-    </dialog>
-
-    <dialog id="removeMealDlg" class="ask">
-      <p class="ask-q">Remove <strong id="removeMealName"></strong>?</p>
-      <div class="ask-row">
-        <button type="button" class="btn text" data-remove="no">No</button>
-        <button type="button" class="btn text" data-remove="yes">Yes</button>
-      </div>
-    </dialog>
-
-    <dialog id="mealDlg" class="sheet">
-      <header class="sheet-head">
-        <strong>Restaurants</strong>
-        <button class="btn" data-close title="Close" data-icon="x"></button>
-      </header>
-      <div id="mealList" class="roster"></div>
-      <form id="mealForm" class="row">
-        <input id="newMeal" placeholder="Add restaurant" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="mealSuggest" />
-        <button class="btn" title="Add" data-icon="plus"></button>
-      </form>
-      <div id="mealSuggest" class="place-suggest"></div>
-    </dialog>
-
-    <dialog id="placeDlg" class="sheet">
-      <header class="sheet-head">
-        <strong id="placeTitle">Add restaurant</strong>
-        <button class="btn" data-close-place title="Close" data-icon="x"></button>
-      </header>
-      <form id="placeForm">
-        <input id="placeQuery" placeholder="Search restaurants" autocomplete="off" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="placeSuggest" />
-      </form>
-      <div id="placeSuggest" class="place-suggest"></div>
-    </dialog>
-
-    <script>
-      // When a new service worker takes over, reload so the page and its script stay in step.
-      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    <!-- Font Awesome Pro, through the owner's kit a22be8527e. The tab icon is its duotone racquet. -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="https://ka-p.fontawesome.com/releases/v7.3.1/svgs/duotone/racquet.svg?token=a22be8527e"
+    />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-neutral@0.7.17/fonts.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/core@0.7.17/src/reset.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/core@0.7.17/dist/astryx.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-neutral@0.7.17/dist/theme.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://ka-p.fontawesome.com/releases/v7.3.1/css/pro.min.css?token=a22be8527e"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@19.3.1",
+          "react/": "https://esm.sh/react@19.3.1/",
+          "react-dom": "https://esm.sh/react-dom@19.3.1",
+          "react-dom/": "https://esm.sh/react-dom@19.3.1/",
+          "htm": "https://esm.sh/htm@3.1.1",
+          "swr": "https://esm.sh/swr@2.5.1?external=react",
+          "luxon": "https://esm.sh/luxon@3.7.2",
+          "motion/react": "https://esm.sh/motion@14.14.0/react?external=react,react-dom",
+          "lodash-es": "https://esm.sh/lodash-es@4.18.1",
+          "papaparse": "https://esm.sh/papaparse@5.7.1",
+          "@astryxdesign/core/": "https://esm.sh/*@astryxdesign/core@0.7.17/",
+          "@astryxdesign/theme-neutral/": "https://esm.sh/*@astryxdesign/theme-neutral@0.7.17/",
+          "@stylexjs/stylex": "https://esm.sh/@stylexjs/stylex@0.19.2",
+          "intl-messageformat": "https://esm.sh/intl-messageformat@11.2.9",
+          "lucide-react": "https://esm.sh/*lucide-react@1.66.0",
+          "lucide-react/": "https://esm.sh/*lucide-react@1.66.0/"
+        }
       }
     </script>
-    <script type="module" src="js/app.js?v=71"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script id="rules">
+      // The rules for scoring, the lineup, and dinner: plain functions with no imports and no page or
+      // network access, so tests/rules.test.mjs can run this block as it is.
+
+      // ---- Scoring ----
+
+      /** Singles, Doubles or Triples, from the sides of a match. */
+      const gameOf = (sides) => (sides.length === 3 ? 'Triples' : sides[0].length === 2 ? 'Doubles' : 'Singles');
+
+      /**
+       * Matches tab rows (Date, Time, Side 1, Side 2, Side 3, Winner) as matches. Players on a side
+       * are joined with `+` and the winner is `Side 1`, `Side 2` or `Side 3`. A row that is not a
+       * full result is skipped. `row` is the match's position in the tab.
+       */
+      const parseMatches = (rows) =>
+        rows.flatMap(([date, time, s1, s2, s3, winner], row) => {
+          const names = (cell) => String(cell ?? '').split('+').map((n) => n.trim()).filter(Boolean);
+          const sides = [s1, s2, s3].map(names).filter((side) => side.length);
+          const win = Number(/^side\s*(\d)$/i.exec(String(winner ?? '').trim())?.[1]) - 1;
+          const ok = /^\d{4}-\d{2}-\d{2}$/.test(date) && sides.length >= 2 && sides[win];
+          return ok ? [{ row, date, time: String(time ?? '').trim(), sides, win, game: gameOf(sides) }] : [];
+        });
+
+      /** Scoring tab rows (Game, Winner) as the points each winning player gets: { Triples: 4, ... }. */
+      const pointTable = (rows) =>
+        Object.fromEntries(
+          rows.map(([game, points]) => [String(game ?? '').trim(), Number(points)]).filter(([game, points]) => game && Number.isFinite(points)),
+        );
+
+      /** Points per player for one match. The losers split what the winners gain, so a match sums to zero. */
+      const matchPoints = (match, table) => {
+        const winners = match.sides[match.win];
+        const losers = match.sides.filter((_, i) => i !== match.win).flat();
+        const gain = table[match.game] ?? 0;
+        const loss = gain && (-gain * winners.length) / losers.length;
+        return Object.fromEntries([...winners.map((p) => [p, gain]), ...losers.map((p) => [p, loss])]);
+      };
+
+      /** Totals per player: the score, and wins and games played for each game and in total. Best score first. */
+      const standings = (matches, table) => {
+        const by = {};
+        const record = () => ({ wins: 0, played: 0 });
+        for (const match of matches) {
+          const points = matchPoints(match, table);
+          match.sides.forEach((side, i) =>
+            side.forEach((player) => {
+              const r = (by[player] ??= { player, score: 0, Singles: record(), Doubles: record(), Triples: record(), Total: record() });
+              r.score += points[player];
+              for (const key of [match.game, 'Total']) {
+                r[key].played += 1;
+                r[key].wins += i === match.win ? 1 : 0;
+              }
+            }),
+          );
+        }
+        return Object.values(by).sort((a, b) => b.score - a.score || a.player.localeCompare(b.player));
+      };
+
+      /** The crown goes to the one top score and the poop to the one bottom score. A tie names nobody. */
+      const awards = (rows) => {
+        const only = (score) => {
+          const holders = rows.filter((r) => r.score === score);
+          return holders.length === 1 && rows.length > 1 ? holders[0].player : null;
+        };
+        return { crown: only(Math.max(...rows.map((r) => r.score))), poop: only(Math.min(...rows.map((r) => r.score))) };
+      };
+
+      /** `+4`, `-2`, `0`, `-1.5`. */
+      const signed = (points) => (points > 0 ? '+' : '') + Math.round(points * 10) / 10;
+
+      // ---- The lineup ----
+
+      const MAX_ON_COURT = 4;
+      const teamKey = (team) => [...team].sort().join('+');
+      /** How many times each item is in a list. */
+      const tally = (items) => items.reduce((n, item) => ({ ...n, [item]: (n[item] || 0) + 1 }), {});
+      /** A copy in order of `rank`, a list of numbers compared in turn, lowest first. Equal ranks fall to chance. */
+      const ordered = (items, rank) => {
+        const ranks = new Map(items.map((item) => [item, [...rank(item), Math.random()]]));
+        return [...items].sort((x, y) => ranks.get(x).map((r, i) => r - ranks.get(y)[i]).find(Boolean) ?? 0);
+      };
+
+      /**
+       * Sides for the players on court. Two play singles and three play triples. Four play doubles in
+       * the pairing used least today, and never as a team in `not` or as the pair that just won.
+       */
+      const split = (court, history, not = []) => {
+        if (court.length !== 4) return court.map((p) => [p]);
+        const [a, b, c, d] = ordered(court, () => []);
+        const last = history.at(-1);
+        const banned = [...not, last?.game === 'Doubles' && teamKey(last.sides[last.win])];
+        const pairs = tally(history.filter((m) => m.game === 'Doubles').flatMap((m) => m.sides.map(teamKey)));
+        const allowed = [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].filter((sides) => !sides.some((team) => banned.includes(teamKey(team))));
+        return ordered(allowed, (sides) => [(pairs[teamKey(sides[0])] || 0) + (pairs[teamKey(sides[1])] || 0)])[0];
+      };
+
+      /**
+       * The lineup for the players who are `here`: who plays, in which sides, and who waits. Every
+       * change to the lineup goes through this, so one order decides who gets a place:
+       *
+       * 1. Whoever is on the court now, in `sides`. A game in progress is not disturbed.
+       * 2. `first`: a player being swapped in, or one who just arrived.
+       * 3. The winners of the last match, then whoever did not play it, then its losers.
+       * 4. Whoever has played least today.
+       *
+       * The first four play and the rest wait. `out` wait whatever the order says. While the number
+       * on the court stays the same, each newcomer takes the place of someone who left. When it
+       * changes, the court is split again. After a win `sides` is left out, so 3 and 4 decide.
+       */
+      const plan = (here, history, { sides = [], first = [], out = [] } = {}) => {
+        const last = history.at(-1);
+        const now = sides.flat();
+        const played = tally(history.flatMap((m) => m.sides.flat()));
+        const rotation = (p) => (last?.sides[last.win].includes(p) ? 0 : last?.sides.flat().includes(p) ? 2 : 1);
+        const claim = (p) => [!now.includes(p), !first.includes(p), rotation(p), played[p] || 0];
+        const turn = ordered(here.filter((p) => !out.includes(p)), claim);
+        const court = turn.slice(0, MAX_ON_COURT);
+        const left = now.filter((p) => !court.includes(p));
+        const came = court.filter((p) => !now.includes(p));
+        const seated = court.length === now.length ? sides.map((side) => side.map((p) => came[left.indexOf(p)] ?? p)) : split(court, history);
+        return { sides: seated, bench: [...turn.slice(MAX_ON_COURT), ...out] };
+      };
+
+      // ---- Dinner ----
+
+      /** A preference of `-Doug, -Nate` makes a place an option only when Doug and Nate are both out. */
+      const isOpen = (place, here) => {
+        const out = [...place.preferences.matchAll(/-\s*([^,;]+)/g)].map((m) => m[1].trim());
+        return !out.length || (!!here.length && out.every((name) => !here.includes(name)));
+      };
+
+      /**
+       * The place for the last of `days`, a list of who was there on each game day. Each day takes
+       * the next cuisine in tab order, places that share a cuisine take turns, and a cuisine with
+       * no open place is skipped.
+       */
+      const dinner = (places, days) => {
+        const cuisines = [...new Set(places.map((p) => p.cuisine))];
+        const used = {};
+        let at = 0;
+        let pick;
+        for (const here of days) {
+          for (let tries = 0; tries < cuisines.length; tries++) {
+            const cuisine = cuisines[at++ % cuisines.length];
+            const open = places.filter((p) => p.cuisine === cuisine && isOpen(p, here));
+            if (!open.length) continue;
+            used[cuisine] = (used[cuisine] || 0) + 1;
+            pick = open[(used[cuisine] - 1) % open.length];
+            break;
+          }
+        }
+        return pick;
+      };
+    </script>
+
+    <script type="module">
+      import { createElement, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import htm from 'htm';
+      import useSWR from 'swr';
+      import Papa from 'papaparse';
+      import { DateTime } from 'luxon';
+      import { motion, useReducedMotion } from 'motion/react';
+      import { findLastIndex, groupBy, maxBy, orderBy, uniq, without } from 'lodash-es';
+      import { Theme } from '@astryxdesign/core/theme';
+      import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+      import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+      import { Badge } from '@astryxdesign/core/Badge';
+      import { Banner } from '@astryxdesign/core/Banner';
+      import { Card } from '@astryxdesign/core/Card';
+      import { Center } from '@astryxdesign/core/Center';
+      import { Collapsible } from '@astryxdesign/core/Collapsible';
+      import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
+      import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+      import { Heading } from '@astryxdesign/core/Heading';
+      import { useMediaQuery } from '@astryxdesign/core/hooks';
+      import { HStack } from '@astryxdesign/core/HStack';
+      import { IconButton } from '@astryxdesign/core/IconButton';
+      import { Link } from '@astryxdesign/core/Link';
+      import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+      import { Spinner } from '@astryxdesign/core/Spinner';
+      import { StackItem } from '@astryxdesign/core/Stack';
+      import { proportional, Table } from '@astryxdesign/core/Table';
+      import { Text } from '@astryxdesign/core/Text';
+      import { useToast } from '@astryxdesign/core/Toast';
+      import { Tooltip } from '@astryxdesign/core/Tooltip';
+      import { VStack } from '@astryxdesign/core/VStack';
+
+      // The web app URL of apps-script/Code.gs. While it is empty the page reads the public sheet
+      // and cannot change it. `?api=<url>` uses another script, and `?api=` none.
+      const API_URL = '';
+      const API = new URLSearchParams(location.search).get('api') ?? API_URL;
+      const SHEET = 'https://docs.google.com/spreadsheets/d/1-Xq1rC6uzf02Q6LDPJX9mW0BXcxGjsloohB-QLlYJ48';
+      const RESTAURANTS_GID = 516044777; // The Restaurants tab, for the edit button.
+      // Browser key for restaurant hours from Google Places. Limited to https://vtlinh.github.io, so hours show only on the published page.
+      const MAPS_KEY = 'AIzaSyCF5tEYtUNs_9D-Tse0i_e-DF2r27X5Jv8';
+      const REPO = 'https://github.com/vtlinh/racquetball-tracker';
+      const CHAT = 'https://chat.whatsapp.com/LLQeN7L62D4LTUNJvBnMga?mode=gi_t';
+      const COMMIT = '__GIT_SHA__'; // `npm run site` writes the commit here.
+      const ZONE = 'America/New_York';
+      const TABS = ['Players', 'Matches', 'Scoring', 'Restaurants'];
+      const GOLD = '#f2b10c'; // The trophy.
+      // What a player can be today, and the color of their box.
+      const STATES = { Present: 'blue', Resting: 'orange', Absent: 'gray' };
+
+      const html = htm.bind(createElement);
+      // Every icon is Font Awesome duotone, except a brand's logo, which has one style.
+      // `color` is for the one icon with a color of its own, the gold trophy.
+      const fa = (name, kind = 'duotone fa-solid', color) => html`<i className=${`fa-${kind} fa-${name}`} style=${color && { color }} aria-hidden="true" />`;
+
+      // ---- The sheet ----
+
+      const csv = async (tab) => {
+        const res = await fetch(`${SHEET}/gviz/tq?tqx=out:csv&headers=1&sheet=${tab}`);
+        return Papa.parse(await res.text(), { skipEmptyLines: true }).data.slice(1);
+      };
+      const load = async () => {
+        if (API) return (await fetch(API)).json();
+        return Object.fromEntries(await Promise.all(TABS.map(async (tab) => [tab, await csv(tab)])));
+      };
+
+      // Changes go out one at a time. Each carries the `rev` of the sheet it was made from, and the
+      // script refuses it when another phone got there first. After one fails, the changes queued
+      // behind it are dropped, because they were made from a sheet that is gone.
+      const STALE = 'Someone else just changed the sheet. Try again.';
+      const sync = { rev: undefined, busy: 0, dropped: 0, queue: Promise.resolve() };
+      const send = (set, dropped = sync.dropped) => {
+        const sent = sync.queue.then(async () => {
+          if (dropped !== sync.dropped) return;
+          const body = JSON.stringify({ rev: sync.rev, set });
+          const res = await (await fetch(API, { method: 'POST', body })).json();
+          sync.rev = res.rev;
+          if (res.stale) throw new Error(STALE);
+        });
+        sync.queue = sent.catch(() => {});
+        return sent;
+      };
+
+      // ---- The page ----
+
+      const playersIn = (matches) => uniq(matches.flatMap((m) => m.sides.flat()));
+      /** True on a phone. There, text and buttons are a size smaller and a row that cannot fit breaks in a chosen place. */
+      const useNarrow = () => useMediaQuery('(max-width: 599px)');
+      const dayName = (date) => DateTime.fromISO(date).toFormat('ccc, dd-LLL-yy');
+      /** `1 match`, `5 matches`, `3 days`. */
+      const count = (n, one) => `${n} ${one}${n === 1 ? '' : one === 'match' ? 'es' : 's'}`;
+      /** The crown and the poop are the two emoji on the page. Every other icon is Font Awesome. */
+      const mark = (player, { crown, poop }) => (player === crown ? '👑' : player === poop ? '💩' : undefined);
+      /** A hint that shows the moment the pointer is over a control. Every control has one. */
+      const tip = (text, control, key) => html`<${Tooltip} key=${key} content=${text} delay=${0}>${control}<//>`;
+      const button = (label, icon, props) => tip(label, html`<${IconButton} label=${label} icon=${fa(...[icon].flat())} variant="primary" ...${props} />`);
+      /**
+       * A menu that opens from `face`, which can be anything. The menu only opens from a real button and
+       * Astryx's own has no colors, so the button around the face is bare.
+       */
+      const menu = (key, label, face, items) => {
+        const trigger = (props) => html`<button type="button" aria-label=${label} ...${props}>${face}</button>`;
+        return html`<${DropdownMenu} key=${key} renderTrigger=${trigger} items=${items} menuWidth=${170} />`;
+      };
+      // A button that only opens another page is gray. A button that does something is blue.
+      const link = (label, icon, href, props) => button(label, icon, { variant: 'secondary', href, target: '_blank', rel: 'noopener', ...props });
+      // So is a small button that steps through a list.
+      const nav = (label, icon, isDisabled, onClick) => button(label, icon, { variant: 'secondary', size: 'sm', isDisabled, onClick });
+
+      /**
+       * The tint behind a number: red at 0, yellow at a half, green at 1. Every colored number on the page uses it.
+       * Astryx has no color scale, so this is inline style, like the court's floor.
+       */
+      const shade = (at, inTable) => ({ background: `hsl(${Math.round(120 * at)} 80% 45% / 0.3)`, borderRadius: 6, padding: '2px 6px', marginInline: inTable && -6 });
+      /** Where a win rate sits when `even`, the rate an even player would have, is the middle. */
+      const against = (rate, even) => (rate <= even ? rate / even / 2 : 0.5 + (rate - even) / (1 - even) / 2);
+      /** Where a score sits by rank among `scores`: zero is the middle, the best gain is 1 and the worst loss is 0. */
+      const ranked = (score, scores) => {
+        const side = scores.filter((other) => other && other > 0 === score > 0);
+        const share = side.filter((other) => Math.abs(other) <= Math.abs(score)).length / (side.length || 1);
+        return 0.5 + (Math.sign(score) * share) / 2;
+      };
+
+      /** A score as a tag, tinted by its rank among `scores`. Alone, a gain is green, a loss red, and zero yellow. */
+      function Points({ score, scores = [score], name = '', icon }) {
+        return html`
+          <${HStack} gap=${0.5} vAlign="center" style=${shade(ranked(score, scores))}>
+            ${icon}
+            <${Text} size="sm" weight="medium" textWrap="nowrap" hasTabularNumbers>${`${name} ${signed(score)}`.trim()}<//>
+          <//>
+        `;
+      }
+
+      // The court's floor is the one place with inline styles: Astryx has no lines and no ball.
+      const BALL = 12;
+      const BALL_COLORS = ['#2eba62', '#367ee8', '#8a56de', '#e862ae', '#dc383e', '#0e0e12'];
+      const BALL_SHINE = 'radial-gradient(circle at 32% 30%, #fffb, #fff0 45%, #0006 85%)';
+      const RED = '#d6453d';
+      // A court is 40 feet long and 20 wide (USA Racquetball rule 2.1). It is drawn from above with the front wall on the right.
+      // The lines are drawn right of the names, so a name never runs over one. Along the court they are not to scale: they
+      // sit at the quarter points of the space right of the names, which leaves room beside the names. The box lines are
+      // also further from the side walls than the true 18 inches and 3 feet, so the boxes are not slivers in that long zone.
+      const along = (quarters) => `${25 * quarters}%`; // From the left of that space: 1 receiving line, 2 short line, 3 service line.
+      const across = (feet) => `${(100 * feet) / 20}%`; // From a side wall.
+      // The receiving line is broken: 21 inches out from each wall, then 6-inch lines 6 inches apart.
+      const solid = `linear-gradient(${RED} 0 0)`;
+      const BROKEN = `${solid} top / 100% ${across(1.75)} no-repeat, ${solid} bottom / 100% ${across(1.75)} no-repeat, repeating-linear-gradient(#0000 0 ${across(0.25)}, ${RED} 0 ${across(0.75)}, #0000 0 ${across(1)})`;
+
+      /**
+       * The court's floor, with a red line around it: `children`, the sides, on the left and the lines on
+       * the right. Left to right they are the broken receiving line, the short line, and the service line.
+       * In the service zone between the last two, a line near each side wall marks a doubles box and one
+       * further in marks a drive serve. A ball rallies across the whole floor, under the names, and
+       * changes color.
+       */
+      function Floor({ children }) {
+        const still = useReducedMotion();
+        const bounce = (duration) => ({ duration, repeat: Infinity, repeatType: 'mirror', ease: 'linear' });
+        const colors = [...BALL_COLORS.flatMap((color) => [color, color]), BALL_COLORS[0]]; // Hold each color, then blend.
+        const line = (style, key) => html`<div key=${key} style=${{ position: 'absolute', background: RED, ...style }} />`;
+        const zone = { left: along(2), width: along(1), height: 2 };
+        return html`
+          <div style=${{ position: 'relative', display: 'flex', border: `3px solid ${RED}`, borderRadius: 'inherit' }}>
+            <div style=${{ position: 'relative', zIndex: 1 }}>${children}</div>
+            <div style=${{ position: 'relative', flex: 1, minWidth: 5 * BALL }}>
+              ${line({ insetBlock: 0, left: along(1), width: 2, background: BROKEN })}
+              ${line({ insetBlock: 0, left: along(2), width: 2 })}
+              ${line({ insetBlock: 0, left: along(3), width: 2 })}
+              ${['13%', '23%'].flatMap((from) => [line({ ...zone, top: from }, from), line({ ...zone, bottom: from }, `-${from}`)])}
+            </div>
+            <div style=${{ position: 'absolute', inset: `0 ${BALL}px ${BALL}px 0` }}>
+              <${motion.div}
+                style=${{ position: 'absolute', left: '55%', top: '40%', width: BALL, height: BALL, borderRadius: '50%', backgroundColor: BALL_COLORS[0], backgroundImage: BALL_SHINE }}
+                animate=${still ? undefined : { left: ['0%', '100%'], top: ['0%', '100%'], backgroundColor: colors }}
+                transition=${{ left: bounce(1.7), top: bounce(1.13), backgroundColor: { duration: 18, repeat: Infinity, ease: 'linear' } }}
+              />
+            </div>
+          </div>
+        `;
+      }
+
+      /** The check-in row, the players sitting out, and the court. */
+      function Lineup({ roster, sides, bench, resting, stars, canEdit, onWin, onState, onSit }) {
+        const court = sides.flat();
+        const here = [...court, ...bench];
+        // On a phone the names and trophies are a size smaller. `tall` fits three sides, so the court is one height for every game.
+        const [size, trophy, tall] = useNarrow() ? ['xl', 'md', 3 * 32 + 16] : ['2xl', 'lg', 3 * 40 + 16];
+        // Every player's box is as wide as the longest name needs.
+        const width = `${(0.62 * Math.max(...roster.map((name) => name.length)) + 4.2).toFixed(1)}em`;
+        // A name on the court opens a menu: sit out and wait, sit out and rest, or trade places with someone who is waiting.
+        const player = (name) => {
+          const text = html`<${Text} key=${name} size=${size} weight="bold" textWrap="nowrap">${name}<//>`;
+          return !canEdit
+            ? text
+            : menu(name, `${name}: sit out or swap`, text, [
+                { label: 'Sit Out', icon: fa('mobile-screen-button'), onClick: () => onSit(name) },
+                { label: 'Sit Out & Rest', icon: fa('mug-hot'), onClick: () => onState(name, 'Resting') },
+                ...bench.map((other) => ({ label: `Swap with ${other}`, icon: fa('right-left'), onClick: () => onSit(name, other) })),
+              ]);
+        };
+        // A side is one line: its trophy, then its names with a plus between them.
+        const team = (side, i) => html`
+          <${HStack} key=${i} gap=${1} vAlign="center">
+            ${canEdit && button(`${side.join(' + ')} won`, ['trophy', undefined, GOLD], { variant: 'ghost', size: trophy, onClick: () => onWin(i) })}
+            ${side.flatMap((name, at) => [at > 0 && html`<${Text} key=${at} size=${size} color="secondary">+<//>`, player(name)])}
+          <//>
+        `;
+        const empty = here.length ? 'Need at least 2 players' : canEdit ? 'Check in who’s here above' : 'Nobody is checked in';
+        return html`
+          <${VStack} gap=${3}>
+            ${canEdit &&
+            html`
+              <${HStack} gap=${1} vAlign="center" hAlign="center" wrap="wrap">
+                ${roster.map((name) => {
+                  const state = resting.includes(name) ? 'Resting' : here.includes(name) ? 'Present' : 'Absent';
+                  // A present player holds a racquet on the court and a phone while waiting for a turn.
+                  const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
+                  const text = [name, mark(name, stars)].filter(Boolean).join(' ');
+                  const card = html`
+                    <${Card} variant=${STATES[state]} padding=${1.5} width=${width}>
+                      <${HStack} gap=${1} vAlign="center" hAlign="center">
+                        ${fa(icons[state])}
+                        <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
+                          ${state === 'Resting' ? html`<em>${text}</em>` : text}
+                        <//>
+                      <//>
+                    <//>
+                  `;
+                  const items = Object.keys(STATES).map((label) => ({
+                    label,
+                    icon: fa(label === 'Present' ? 'person-waving' : icons[label]),
+                    endContent: state === label && fa('check'),
+                    onClick: () => state !== label && onState(name, label),
+                  }));
+                  return tip(`${name} is ${state.toLowerCase()}. Tap to change.`, menu(undefined, `${name}: ${state}`, card, items), name);
+                })}
+              <//>
+            `}
+            ${canEdit && bench.length > 0 && html`<${HStack} gap=${1} hAlign="center" wrap="wrap"><${Text} color="secondary">${fa('person-walking-arrow-right')} Out:<//><${Text}>${bench.join(', ')}<//><//>`}
+            <${Card} variant="green" padding=${0}>
+              <${Floor}>
+                <${VStack} padding=${2} vAlign=${sides.length < 2 ? 'center' : 'between'} hAlign="start" minHeight=${tall}>
+                  ${sides.length < 2 ? html`<${Text} color="secondary">${empty}<//>` : sides.map(team)}
+                <//>
+              <//>
+            <//>
+          <//>
+        `;
+      }
+
+      /**
+       * When a place closes today, such as 'closes at 8pm', from its usual hours on Google Places.
+       * Empty when Google does not answer or has no hours, so the page shows nothing.
+       */
+      const closing = async ([, id, day]) => {
+        try {
+          const fields = 'regularOpeningHours.periods';
+          const res = await fetch(`https://places.googleapis.com/v1/places/${id}?fields=${fields}&key=${MAPS_KEY}`);
+          const periods = (await res.json()).regularOpeningHours?.periods;
+          if (!res.ok || !periods?.length) return '';
+          // Google counts days from Sunday as 0, and may leave a 0 out. A place open in two stretches closes at the end of the later one.
+          const last = maxBy(periods.filter((p) => (p.open.day ?? 0) === day), (p) => p.open.hour ?? 0);
+          if (!last) return 'closed today';
+          if (!last.close) return 'open 24 hours';
+          const { hour = 0, minute = 0 } = last.close;
+          return `closes at ${DateTime.fromObject({ hour, minute }).toFormat(minute ? 'h:mma' : 'ha').toLowerCase()}`;
+        } catch {
+          return '';
+        }
+      };
+
+      function Dinner({ places, days, canEdit }) {
+        const [shift, setShift] = useState(0);
+        const narrow = useNarrow();
+        const open = places.filter((p) => isOpen(p, days.at(-1)));
+        const first = open.indexOf(dinner(places, days));
+        const place = open[(((first + shift) % open.length) + open.length) % open.length];
+        // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
+        const pinned = /^[\w-]{20,}$/.test(place?.where);
+        const weekday = DateTime.now().setZone(ZONE).weekday % 7;
+        // Asked once for each place shown, and not again until the page is reloaded.
+        const once = { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false };
+        const { data: closes } = useSWR(first >= 0 && pinned && ['closing', place.where, weekday], closing, once);
+        if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
+        const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
+        const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
+        // The arrows stay put while stepping. On a phone the row fills the line, so they are at its ends, and
+        // the parentheses drop under the name when both do not fit. Otherwise the middle is as wide as the longest place needs.
+        const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
+        const width = narrow ? '100%' : `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
+        // On a phone the buttons that change something go under the row. The eye, alone in read-only mode, fits beside it: 36px is the eye and its gap.
+        const row = narrow ? (canEdit ? '100%' : 'calc(100% - 36px)') : undefined;
+        return html`
+          <${HStack} gap=${1} vAlign="center" maxWidth="100%" width=${row}>
+            ${nav('Previous restaurant', 'chevron-left', open.length < 2, () => setShift(shift - 1))}
+            <${HStack} gap=${narrow ? 0 : 1} vAlign="center" hAlign="center" width=${width} wrap=${narrow ? 'wrap' : 'nowrap'} isScrollable>
+              <${HStack} gap=${1} vAlign="center" paddingInline=${0.5}>
+                ${fa('utensils')}
+                <${Text} textWrap="nowrap">
+                  ${tip(`Open ${place.name} on Google Maps`, html`<${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>`)}
+                <//>
+              <//>
+              <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
+            <//>
+            ${nav('Next restaurant', 'chevron-right', open.length < 2, () => setShift(shift + 1))}
+            ${canEdit && link('Edit Restaurants', 'pen', `${SHEET}/edit#gid=${RESTAURANTS_GID}`, { size: 'sm' })}
+          <//>
+        `;
+      }
+
+      /** One day's results: the day's scores, and under them each match, newest first. */
+      function Day({ date, matches, table, isOpen, onOpenChange, canEdit, onWinner, onDelete }) {
+        const totals = standings(matches, table);
+        const stars = awards(totals);
+        const trigger = html`
+          <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap" width="100%">
+            <${HStack} gap=${1} vAlign="center">
+              <${Text} weight="bold" textWrap="nowrap">${dayName(date)}<//>
+              <${Text} color="secondary" textWrap="nowrap">${count(matches.length, 'match')}<//>
+            <//>
+            <${HStack} gap=${1} vAlign="center" hAlign="end" wrap="wrap">
+              ${totals.map((r) => html`<${Points} key=${r.player} score=${r.score} scores=${totals.map((t) => t.score)} name=${r.player} icon=${mark(r.player, stars)} />`)}
+            <//>
+          <//>
+        `;
+        // A result that does not fit on one line breaks before `beat`, never between a name and its points.
+        const half = (names, score) => html`<${HStack} gap=${1} vAlign="center">${names}<${Points} score=${score} /><//>`;
+        const result = (m, i) => {
+          const points = matchPoints(m, table);
+          const winners = m.sides[m.win];
+          const losers = m.sides.filter((_, at) => at !== m.win);
+          return html`
+            <${HStack} key=${m.row} gap=${1} vAlign="center" hAlign="between">
+              <${HStack} gap=${1} vAlign="start">
+                <${HStack} gap=${1} paddingBlockStart=${0.5}>
+                  <${Text} color="secondary" hasTabularNumbers>${matches.length - i}<//>
+                  <${Text} color="secondary" hasTabularNumbers>${m.time}<//>
+                <//>
+                <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                  ${half(html`<${Text} weight="bold">${winners.join(' & ')}<//>`, points[winners[0]])}
+                  ${half(html`<${Text}>beat ${losers.map((side) => side.join(' & ')).join(', ')}<//>`, points[losers[0][0]])}
+                <//>
+              <//>
+              ${canEdit &&
+              html`
+                <${HStack} gap=${0.5}>
+                  ${button('Change the winner', 'right-left', { onClick: () => onWinner(m, (m.win + 1) % m.sides.length) })}
+                  ${button('Delete this result', 'trash', { variant: 'destructive', onClick: () => onDelete(m, `${winners.join(' & ')} beat ${losers.flat().join(' & ')}`) })}
+                <//>
+              `}
+            <//>
+          `;
+        };
+        return html`
+          <${Card} padding=${2}>
+            <${Collapsible} trigger=${trigger} isOpen=${isOpen} onOpenChange=${onOpenChange} chevronPosition="start">
+              <${VStack} gap=${1} paddingBlockStart=${2}>${matches.toReversed().map(result)}<//>
+            <//>
+          <//>
+        `;
+      }
+
+      function Stats({ matches, table, today, canEdit, onInfo, onWinner, onDelete }) {
+        const [scope, setScope] = useState('all');
+        // The one open day card. While one is open the table shows that day alone.
+        const [opened, setOpened] = useState(null);
+        const [back, setBack] = useState(0);
+        const [sort, setSort] = useState({ key: 'score', down: true });
+        // On a narrow screen every record has its percent on a second line, so the boxes in a column are one size.
+        const Record = useNarrow() ? VStack : HStack;
+        const [unit, key, label] = { year: ['years', 'yyyy', 'yyyy'], month: ['months', 'yyyy-MM', 'LLL yyyy'] }[scope] ?? [];
+        const period = unit ? DateTime.fromISO(today).minus({ [unit]: back }) : null;
+        const prefix = period?.toFormat(key) ?? '';
+        const shown = matches.filter((m) => m.date.startsWith(prefix));
+        const byDate = groupBy(shown, 'date');
+        const dates = Object.keys(byDate).sort().reverse();
+        const day = byDate[opened] ? opened : null;
+        const rows = standings(byDate[day] ?? shown, table);
+        const stars = awards(rows);
+        const scores = rows.map((r) => r.score);
+        // A column sorts by win rate. A player with no games in it stays last in both directions.
+        const rate = (r, game) => (r[game].played ? r[game].wins / r[game].played : null);
+        const value = (r) => (sort.key === 'score' ? r.score : rate(r, sort.key));
+        const sorted = orderBy(rows, [(r) => value(r) == null, value], ['asc', sort.down ? 'desc' : 'asc']);
+        const head = (key, label) =>
+          tip(`Sort by ${label}`, html`
+            <${Link} label=${`Sort by ${label}`} color="secondary" type="supporting" onClick=${() => setSort({ key, down: sort.key !== key || !sort.down })}>
+              <${HStack} gap=${0.5} vAlign="center" hAlign="end" wrap="wrap">
+                <${Text} type="supporting" color="secondary" textWrap="nowrap">${label}<//>
+                ${sort.key === key && fa(sort.down ? 'arrow-down' : 'arrow-up')}
+              <//>
+            <//>
+          `);
+        const player = (r) => html`<${HStack} gap=${0.5} vAlign="center"><${Text} weight="bold" textWrap="nowrap">${r.player}<//>${mark(r.player, stars)}<//>`;
+        const score = (r) => html`<${HStack} hAlign="end" style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>`;
+        // An even player wins a third of triples and half of anything else. The total counts as a half too.
+        const even = (game) => (game === 'Triples' ? 1 / 3 : 1 / 2);
+        const record = (game) => (r) =>
+          r[game].played
+            ? html`
+                <${Record} gap=${0.5} hAlign="end" vAlign="center" style=${shade(against(rate(r, game), even(game)), true)}>
+                  <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
+                  <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
+                <//>
+              `
+            : html`<${Text} color="disabled">–<//>`;
+        // Each column's share of the width is also its floor. Together the floors fit a 360px phone, inside the card's border.
+        const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'end' });
+        const columns = [
+          { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(64), align: 'start', renderCell: player },
+          ...Object.entries({ Singles: 56, Doubles: 60, Triples: 56, Total: 56 }).map(([game, width]) => ({ key: game, header: head(game, game), ...wide(width), renderCell: record(game) })),
+          { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: score },
+        ];
+        return html`
+          <${VStack} gap=${2}>
+            <${HStack} gap=${2} vAlign="center" hAlign="between" wrap="wrap">
+              <${SegmentedControl} label="Period" value=${day ? 'day' : scope} onChange=${(next) => next !== 'day' && (setScope(next), setBack(0), setOpened(null))}>
+                <${SegmentedControlItem} value="all" label="All" />
+                <${SegmentedControlItem} value="year" label="Year" />
+                <${SegmentedControlItem} value="month" label="Month" />
+                ${day && html`<${SegmentedControlItem} value="day" label=${dayName(day)} />`}
+              <//>
+              ${period && !day && html`
+                <${HStack} gap=${1} vAlign="center">
+                  ${nav('Previous', 'chevron-left', !(matches[0]?.date.slice(0, prefix.length) < prefix), () => setBack(back + 1))}
+                  <${Text} weight="bold">${period.toFormat(label)}<//>
+                  ${nav('Next', 'chevron-right', !back, () => setBack(back - 1))}
+                <//>
+              `}
+            <//>
+            <${Card} padding=${0}>
+              <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
+            <//>
+            <${HStack} vAlign="center" hAlign="between">
+              <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
+              ${button('How scoring works', 'circle-info', { variant: 'secondary', size: 'sm', onClick: onInfo })}
+            <//>
+            ${dates.map(
+              (date) => html`
+                <${Day} key=${date} date=${date} matches=${byDate[date]} table=${table} canEdit=${canEdit} onWinner=${onWinner} onDelete=${onDelete}
+                  isOpen=${date === day} onOpenChange=${(isOpen) => setOpened(isOpen ? date : null)} />
+              `,
+            )}
+          <//>
+        `;
+      }
+
+      /** How scoring works, written from the points on the `Scoring` tab: the games it lists, most points first. */
+      function ScoreNote({ table, isOpen, onOpenChange }) {
+        const shapes = { Triples: [['A'], ['B'], ['C']], Singles: [['A'], ['B']], Doubles: [['A', 'B'], ['C', 'D']] };
+        const games = orderBy(Object.keys(shapes).filter((game) => game in table), (game) => -table[game]);
+        const colors = ['purple', 'blue', 'teal'];
+        return html`
+          <${Dialog} isOpen=${isOpen} onOpenChange=${onOpenChange} purpose="info">
+            <${DialogHeader} title="Scoring" onOpenChange=${onOpenChange} />
+            <${VStack} gap=${2} padding=${4}>
+              <${Text}>Winning from hardest to easiest:<//>
+              <${Text} weight="bold">${games.join(' > ')}<//>
+              ${games.map((game, i) => {
+                const sides = shapes[game];
+                const points = matchPoints({ sides, win: 0, game }, table);
+                const losers = sides.slice(1).flat();
+                const each = (team, one) => (team.length > 1 ? `each for the two ${one}s` : `for ${one}`);
+                return html`
+                  <${HStack} key=${game} gap=${1} vAlign="center" wrap="wrap">
+                    <${Badge} label=${`${i + 1}. ${game}`} variant=${colors[i]} />
+                    <${Points} score=${points.A} />
+                    <${Text}>${each(sides[0], 'winner')};<//>
+                    <${Points} score=${points[losers[0]]} />
+                    <${Text}>${each(losers, 'loser')}<//>
+                  <//>
+                `;
+              })}
+            <//>
+          <//>
+        `;
+      }
+
+      function App() {
+        const toast = useToast();
+        const [locked, setLocked] = useState(localStorage.getItem('locked') === '1');
+        const [steps, setSteps] = useState({ undo: [], redo: [] });
+        const [note, setNote] = useState(false);
+        const [ask, setAsk] = useState(null);
+        const { data, error, mutate } = useSWR('sheet', load, {
+          refreshInterval: 10000,
+          isPaused: () => sync.busy > 0,
+          // A change made on another phone ends this phone's undo history.
+          onSuccess: (fresh) => {
+            if (fresh.rev === sync.rev) return;
+            sync.rev = fresh.rev;
+            setSteps({ undo: [], redo: [] });
+          },
+        });
+        if (!data) {
+          return error
+            ? html`<${Banner} status="error" title="Could not load the sheet" description="Check the connection and reload." />`
+            : html`<${Center} minHeight=${240}><${Spinner} size="lg" label="Loading the sheet" /><//>`;
+        }
+
+        const now = DateTime.now().setZone(ZONE);
+        const today = now.toISODate();
+        const canEdit = !!API && !locked;
+        const matches = parseMatches(data.Matches);
+        const table = pointTable(data.Scoring);
+        const places = data.Restaurants.map(([name, cuisine, preferences = '', where = '']) => ({ name, cuisine, preferences, where }));
+        const roster = data.Players.map(([name]) => name).filter(Boolean);
+        // A status stays until someone changes it, so a new day starts with the last lineup.
+        const having = (status) => data.Players.filter((row) => (row[1] ?? '') === status).map(([name]) => name);
+        const sides = [1, 2, 3].map((n) => having(`Side ${n}`)).filter((side) => side.length);
+        const bench = having('Bench');
+        // Resting players are here but take no turn until they choose to play again.
+        const resting = having('Rest');
+        const here = [...sides.flat(), ...bench];
+        const byDate = groupBy(matches, 'date');
+        const dayMatches = byDate[today] ?? [];
+        // Who was there on each game day. Today it is whoever is present or resting now, so marking someone
+        // absent can change the place. An earlier day, or today with nobody marked, is whoever played.
+        const around = [...here, ...resting];
+        const earlier = Object.keys(byDate).filter((d) => d < today).sort();
+        const attendance = [...earlier.map((d) => playersIn(byDate[d])), around.length ? around : playersIn(dayMatches)];
+
+        const write = async (set) => {
+          sync.busy += 1;
+          mutate({ ...data, ...set }, { revalidate: false });
+          try {
+            await send(set);
+          } catch (err) {
+            sync.dropped += 1;
+            setSteps({ undo: [], redo: [] });
+            const body = err.message === STALE ? STALE : 'Could not save. Check the connection.';
+            toast({ body, type: 'error', isAutoHide: true });
+          } finally {
+            sync.busy -= 1;
+            if (!sync.busy) mutate();
+          }
+        };
+        const snapshot = () => ({ Players: data.Players, Matches: data.Matches });
+        const save = (set) => {
+          setSteps({ undo: [...steps.undo, snapshot()], redo: [] });
+          write(set);
+        };
+        const step = (from, to) => {
+          setSteps({ [from]: steps[from].slice(0, -1), [to]: [...steps[to], snapshot()] });
+          write(steps[from].at(-1));
+        };
+        // The Players rows for a lineup. Everyone else is resting, if in `rest`, or not here. `more` is saved with them.
+        const setLineup = ({ sides, bench }, rest = resting, more) => {
+          const side = (name) => sides.findIndex((s) => s.includes(name));
+          const status = (name) => (side(name) >= 0 ? `Side ${side(name) + 1}` : bench.includes(name) ? 'Bench' : rest.includes(name) ? 'Rest' : '');
+          save({ ...more, Players: roster.map((name) => [name, status(name)]) });
+        };
+        // A change while a game is on keeps the court as it stands wherever it can. See `plan`.
+        const arrange = (playing, options, rest) => setLineup(plan(playing, dayMatches, { sides, ...options }), rest);
+        const setState = (name, state) =>
+          arrange(without(here, name).concat(state === 'Present' ? name : []), { first: [name] }, without(resting, name).concat(state === 'Resting' ? name : []));
+        const sitOut = (name, swapWith) => arrange(here, { out: [name], first: [swapWith] });
+        const reshuffle = () => setLineup({ sides: split(sides.flat(), dayMatches, sides.map(teamKey)), bench });
+        const win = (i) => {
+          const row = [today, now.toFormat('HH:mm'), ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
+          const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= today) + 1, 0, row);
+          setLineup(plan(here, parseMatches(Matches).filter((m) => m.date === today)), resting, { Matches });
+        };
+        const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
+        const remove = (m, description) =>
+          setAsk({ title: 'Delete this result?', description, actionLabel: 'Delete', actionVariant: 'destructive', onAction: () => save({ Matches: data.Matches.filter((_, at) => at !== m.row) }) });
+        const lock = (next) => (localStorage.setItem('locked', next ? '1' : '0'), setLocked(next));
+        const toggleLock = () => (locked ? setAsk({ title: 'Exit read-only mode?', actionLabel: 'Yes', onAction: () => lock(false) }) : lock(true));
+
+        return html`
+          <${Center} axis="horizontal" paddingInline=${2} paddingBlock=${3}>
+            <${VStack} gap=${3} width="100%" maxWidth=${640}>
+              <${HStack} gap=${1} vAlign="center" hAlign="between">
+                <${Heading} level=${1}>Racquetball Tracker<//>
+                <${HStack} gap=${1}>
+                  ${link('Google Sheet', 'table', SHEET)}
+                  ${link('WhatsApp group', ['whatsapp', 'brands'], CHAT)}
+                  ${link('This version on GitHub', ['github', 'brands'], /^[0-9a-f]{40}$/.test(COMMIT) ? `${REPO}/commit/${COMMIT}` : REPO)}
+                <//>
+              <//>
+
+              <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
+                <${StackItem} size="fill">
+                  <${HStack} gap=${1} hAlign="end">
+                    ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
+                    ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
+                    ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: sides.flat().length !== 4, onClick: reshuffle })}
+                    ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { isDisabled: !API, onClick: toggleLock })}
+                  <//>
+                <//>
+              <//>
+
+              <${Lineup} roster=${roster} sides=${sides} bench=${bench} resting=${resting} stars=${awards(standings(dayMatches, table))} canEdit=${canEdit} onWin=${win} onState=${setState} onSit=${sitOut} />
+              <${Stats} matches=${matches} table=${table} today=${today} canEdit=${canEdit} onInfo=${() => setNote(true)} onWinner=${setWinner} onDelete=${remove} />
+              <${ScoreNote} table=${table} isOpen=${note} onOpenChange=${setNote} />
+              <${AlertDialog} isOpen=${!!ask} onOpenChange=${(isOpen) => isOpen || setAsk(null)} title=${ask?.title ?? ''} description=${ask?.description}
+                actionLabel=${ask?.actionLabel ?? 'OK'} actionVariant=${ask?.actionVariant} onAction=${() => (ask.onAction(), setAsk(null))} />
+            <//>
+          <//>
+        `;
+      }
+
+      // Earlier versions installed a service worker. This page has none.
+      navigator.serviceWorker?.getRegistrations().then((found) => found.forEach((worker) => worker.unregister()));
+      // The neutral theme's buttons are black and white. This gives its accent the theme's own blue,
+      // the one behind a present player's box, so everything that can be tapped is the same blue.
+      const BLUE = { '--color-accent': 'var(--color-background-blue)', '--color-on-accent': 'var(--color-text-blue)' };
+      createRoot(document.getElementById('root')).render(html`<${Theme} theme=${neutralTheme}><div style=${BLUE}><${App} /></div><//>`);
+    </script>
   </body>
 </html>
