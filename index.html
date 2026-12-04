@@ -357,11 +357,10 @@
       };
 
       /** A score as a tag, tinted by its rank among `scores`. Alone, a gain is green, a loss red, and zero yellow. */
-      function Points({ score, scores = [score], name = '', icon }) {
+      function Points({ score, scores = [score], name = '', icon = '', weight = 'medium' }) {
         return html`
-          <${HStack} gap=${0.5} vAlign="center" height=${28} style=${shade(ranked(score, scores))}>
-            ${icon}
-            <${Text} size="sm" weight="medium" textWrap="nowrap" hasTabularNumbers>${`${name} ${signed(score)}`.trim()}<//>
+          <${HStack} vAlign="center" height=${28} style=${shade(ranked(score, scores))}>
+            <${Text} size="sm" weight=${weight} textWrap="nowrap" hasTabularNumbers>${`${icon} ${name} ${signed(score)}`.trim()}<//>
           <//>
         `;
       }
@@ -660,13 +659,12 @@
             <//>
           <//>
         `;
-        // Every name has its points after it. A result that does not fit on one line breaks before
-        // `beat`, never between a name and its points.
+        // Every name shares one tag with its points. A result that does not fit on one line breaks
+        // before `beat`.
         const side = (names, points, weight) =>
           names.flatMap((name, at) => [
             at > 0 && html`<${Text} key=${`and ${name}`} color="secondary">&<//>`,
-            html`<${Text} key=${name} weight=${weight}>${name}<//>`,
-            html`<${Points} key=${`points ${name}`} score=${points[name]} />`,
+            html`<${Points} key=${name} score=${points[name]} name=${name} weight=${weight} />`,
           ]);
         const result = (m, i) => {
           const points = matchPoints(m, table);
