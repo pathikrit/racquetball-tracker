@@ -188,26 +188,16 @@
       };
 
       /**
-       * The place for the last of `days`, a list of who was there on each game day. Each day takes
-       * the next cuisine in tab order, places that share a cuisine take turns, and a cuisine with
-       * no open place is skipped.
+       * The place for the last of `days`, a list of who was there on each game day. First the places
+       * that a preference rules out tonight are left out. Then each game day takes the next cuisine
+       * of the places that are left, in tab order, and places that share a cuisine take turns.
        */
       const dinner = (places, days) => {
-        const cuisines = [...new Set(places.map((p) => p.cuisine))];
-        const used = {};
-        let at = 0;
-        let pick;
-        for (const here of days) {
-          for (let tries = 0; tries < cuisines.length; tries++) {
-            const cuisine = cuisines[at++ % cuisines.length];
-            const open = places.filter((p) => p.cuisine === cuisine && isOpen(p, here));
-            if (!open.length) continue;
-            used[cuisine] = (used[cuisine] || 0) + 1;
-            pick = open[(used[cuisine] - 1) % open.length];
-            break;
-          }
-        }
-        return pick;
+        const open = places.filter((p) => isOpen(p, days.at(-1) ?? []));
+        const cuisines = [...new Set(open.map((p) => p.cuisine))];
+        const turn = days.length - 1;
+        const choices = open.filter((p) => p.cuisine === cuisines[turn % cuisines.length]);
+        return choices[Math.floor(turn / cuisines.length) % choices.length];
       };
     </script>
 
@@ -237,7 +227,6 @@
       import { Link } from '@astryxdesign/core/Link';
       import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
       import { Spinner } from '@astryxdesign/core/Spinner';
-      import { StackItem } from '@astryxdesign/core/Stack';
       import { proportional, Table } from '@astryxdesign/core/Table';
       import { Text } from '@astryxdesign/core/Text';
       import { useToast } from '@astryxdesign/core/Toast';
@@ -492,8 +481,8 @@
                 const icons = { Present: court.includes(name) ? 'racquet' : 'mobile-screen-button', Resting: 'mug-hot', Absent: 'user-slash' };
                 const text = [name, mark(name, stars)].filter(Boolean).join(' ');
                 const card = html`
-                  <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width}>
-                    <${HStack} gap=${1} vAlign="center" hAlign="center">
+                  <${Card} key=${name} variant=${STATES[state]} padding=${1.5} width=${width} height=${36}>
+                    <${HStack} gap=${1} vAlign="center" hAlign="center" height="100%">
                       ${fa(icons[state])}
                       <${Text} size="sm" weight=${state === 'Present' ? 'bold' : 'normal'} textWrap="nowrap">
                         ${state === 'Resting' ? html`<em>${text}</em>` : text}
@@ -544,39 +533,43 @@
         }
       };
 
-      function Dinner({ places, days, canEdit }) {
-        const [shift, setShift] = useState(0);
-        const narrow = useNarrow();
-        const open = places.filter((p) => isOpen(p, days.at(-1)));
-        const first = open.indexOf(dinner(places, days));
-        const place = open[(first + shift) % open.length];
+      /** One restaurant in the dinner list: its name, which opens Google Maps, then the cuisine and when it closes today. */
+      function Place({ place, isPick, isOut }) {
         // A Google place ID opens that exact place. Anything else in the cell, such as an address, is searched with the name.
-        const pinned = /^[\w-]{20,}$/.test(place?.where);
+        const pinned = /^[\w-]{20,}$/.test(place.where);
         const weekday = DateTime.now().setZone(ZONE).weekday % 7;
-        // Asked once for each place shown, and not again until the page is reloaded.
+        // Asked once for each place, and not again until the page is reloaded.
         const once = { revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false };
-        const { data: closes } = useSWR(first >= 0 && pinned && ['closing', place.where, weekday], closing, once);
-        if (first < 0) return html`<${Center}><${Text} color="secondary">No restaurant yet<//><//>`;
+        const { data: closes } = useSWR(pinned && ['closing', place.where, weekday], closing, once);
         const query = encodeURIComponent(pinned ? place.name : `${place.name} ${place.where}`.trim());
         const map = `https://www.google.com/maps/search/?api=1&query=${query}${pinned ? `&query_place_id=${place.where}` : ''}`;
-        // The arrow stays put while stepping. On a phone the row fills the line, so it is at the end, and
-        // the parentheses drop under the name when both do not fit. Otherwise the middle is as wide as the longest place needs.
-        const longest = Math.max(...open.map((p) => 0.62 * p.name.length + 0.45 * (p.cuisine.length + 3)));
-        const width = narrow ? '100%' : `${(longest + 2 + (closes ? 8 : 0)).toFixed(1)}em`;
-        // On a phone the buttons that change something go under the row. The eye, alone in read-only mode, fits beside it: 36px is the eye and its gap.
-        const row = narrow ? (canEdit ? '100%' : 'calc(100% - 36px)') : undefined;
+        const note = [place.cuisine, closes, isOut && `not tonight: ${place.preferences.replaceAll('-', '')}`].filter(Boolean).join('; ');
         return html`
-          <${HStack} gap=${1} vAlign="center" maxWidth="100%" width=${row}>
-            <${HStack} gap=${narrow ? 0 : 1} vAlign="center" hAlign="start" width=${width} wrap=${narrow ? 'wrap' : 'nowrap'} isScrollable>
-              <${HStack} gap=${1} vAlign="center" paddingInline=${0.5}>
-                ${fa('utensils')}
-                <${Text} textWrap="nowrap">
-                  ${tip(`Open ${place.name} on Google Maps`, html`<${Link} href=${map} target="_blank" rel="noopener" weight="bold" color="primary">${place.name}<//>`)}
-                <//>
+          <${Card} variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
+            <${HStack} gap=${1} vAlign="center" hAlign="between" wrap="wrap">
+              <${VStack} gap=${0}>
+                <${Link} href=${map} target="_blank" rel="noopener" weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
+                <${Text} type="supporting" color="secondary">${note}<//>
               <//>
-              <${Text} type="supporting" color="secondary" maxLines=${1}>(${[place.cuisine, closes].filter(Boolean).join('; ')})<//>
+              ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
             <//>
-            ${nav('Next restaurant', 'chevron-right', open.length < 2, () => setShift(shift + 1))}
+          <//>
+        `;
+      }
+
+      /**
+       * Where to eat: every restaurant on the sheet, with tonight's pick in green. The pick is the next cuisine in the
+       * rotation among the places that suit who is here. A place whose preference rules it out tonight is dimmed.
+       */
+      function Dinner({ places, days, isOpen: isShown, onOpenChange }) {
+        const pick = dinner(places, days);
+        return html`
+          <${Dialog} isOpen=${isShown} onOpenChange=${onOpenChange} purpose="info">
+            <${DialogHeader} title="Dinner tonight" onOpenChange=${onOpenChange} />
+            <${VStack} gap=${1} padding=${4}>
+              ${places.length === 0 && html`<${Text} color="secondary">No restaurant yet<//>`}
+              ${places.map((place) => html`<${Place} key=${place.name} place=${place} isPick=${place === pick} isOut=${!isOpen(place, days.at(-1))} />`)}
+            <//>
           <//>
         `;
       }
@@ -596,8 +589,14 @@
             <//>
           <//>
         `;
-        // A result that does not fit on one line breaks before `beat`, never between a name and its points.
-        const half = (names, score) => html`<${HStack} gap=${1} vAlign="center">${names}<${Points} score=${score} /><//>`;
+        // Every name has its points after it. A result that does not fit on one line breaks before
+        // `beat`, never between a name and its points.
+        const side = (names, points, weight) =>
+          names.flatMap((name, at) => [
+            at > 0 && html`<${Text} key=${`and ${name}`} color="secondary">&<//>`,
+            html`<${Text} key=${name} weight=${weight}>${name}<//>`,
+            html`<${Points} key=${`points ${name}`} score=${points[name]} />`,
+          ]);
         const result = (m, i) => {
           const points = matchPoints(m, table);
           const winners = m.sides[m.win];
@@ -610,8 +609,11 @@
                   <${Text} color="secondary" hasTabularNumbers>${m.time}<//>
                 <//>
                 <${HStack} gap=${1} vAlign="center" wrap="wrap">
-                  ${half(html`<${Text} weight="bold">${winners.join(' & ')}<//>`, points[winners[0]])}
-                  ${half(html`<${Text}>beat ${losers.map((side) => side.join(' & ')).join(', ')}<//>`, points[losers[0][0]])}
+                  <${HStack} gap=${1} vAlign="center">${side(winners, points, 'bold')}<//>
+                  <${HStack} gap=${1} vAlign="center">
+                    <${Text}>beat<//>
+                    ${side(losers.flat(), points)}
+                  <//>
                 <//>
               <//>
               ${canEdit &&
@@ -640,7 +642,8 @@
         const [back, setBack] = useState(0);
         const [sort, setSort] = useState({ key: 'score', down: true });
         // On a narrow screen every record has its percent on a second line, so the boxes in a column are one size.
-        const Record = useNarrow() ? VStack : HStack;
+        const narrow = useNarrow();
+        const Record = narrow ? VStack : HStack;
         const [unit, key, label] = { year: ['years', 'yyyy', 'yyyy'], month: ['months', 'yyyy-MM', 'LLL yyyy'] }[scope] ?? [];
         const period = unit ? DateTime.fromISO(today).minus({ [unit]: back }) : null;
         const prefix = period?.toFormat(key) ?? '';
@@ -665,24 +668,27 @@
             <//>
           `);
         const player = (r) => html`<${HStack} gap=${0.5} vAlign="center"><${Text} weight="bold" textWrap="nowrap">${r.player}<//>${mark(r.player, stars)}<//>`;
-        const score = (r) => html`<${HStack} hAlign="end" style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>`;
+        // Every tinted box in a row is one height, the score's included: on a phone that is a record's two lines.
+        const tall = narrow ? 44 : undefined;
+        const score = (r) => html`<${HStack} hAlign="end" vAlign="center" minHeight=${tall} style=${shade(ranked(r.score, scores), true)}><${Text} hasTabularNumbers>${signed(r.score)}<//><//>`;
         // An even player wins a third of triples and half of anything else. The total counts as a half too.
         const even = (game) => (game === 'Triples' ? 1 / 3 : 1 / 2);
         const record = (game) => (r) =>
           r[game].played
             ? html`
-                <${Record} gap=${0.5} hAlign="end" vAlign="center" style=${shade(against(rate(r, game), even(game)), true)}>
+                <${Record} gap=${0.5} hAlign="end" vAlign="center" minHeight=${tall} style=${shade(against(rate(r, game), even(game)), true)}>
                   <${Text} textWrap="nowrap" hasTabularNumbers>${r[game].wins}/${r[game].played}<//>
                   <${Text} type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>(${Math.round(100 * rate(r, game))}%)<//>
                 <//>
               `
             : html`<${Text} color="disabled">–<//>`;
         // Each column's share of the width is also its floor. Together the floors fit a 360px phone, inside the card's border.
+        const BOX = 55; // The five number columns are one width, so their boxes are one size.
         const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'end' });
         const columns = [
-          { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(64), align: 'start', renderCell: player },
-          ...Object.entries({ Singles: 56, Doubles: 60, Triples: 56, Total: 56 }).map(([game, width]) => ({ key: game, header: head(game, game), ...wide(width), renderCell: record(game) })),
-          { key: 'score', header: head('score', 'Score'), ...wide(50), renderCell: score },
+          { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(67), align: 'start', renderCell: player },
+          ...['Singles', 'Doubles', 'Triples', 'Total'].map((game) => ({ key: game, header: head(game, game), ...wide(BOX), renderCell: record(game) })),
+          { key: 'score', header: head('score', 'Score'), ...wide(BOX), renderCell: score },
         ];
         return html`
           <${VStack} gap=${2}>
@@ -752,20 +758,17 @@
       function App() {
         const toast = useToast();
         const [locked, setLocked] = useState(localStorage.getItem('locked') === '1');
-        const [steps, setSteps] = useState({ undo: [], redo: [] });
         const [note, setNote] = useState(false);
+        const [meal, setMeal] = useState(false);
         const [ask, setAsk] = useState(null);
         const { data, error, mutate } = useSWR('sheet', load, {
           // The page opens at once with the sheet as this phone last saw it, and the fresh one replaces it when it arrives.
           fallbackData: REMEMBERED,
           refreshInterval: 10000,
           isPaused: () => sync.busy > 0,
-          // A change made on another phone ends this phone's undo history.
           onSuccess: (fresh) => {
             localStorage.setItem(MEMORY, JSON.stringify(fresh));
-            if (fresh.rev === sync.rev) return;
             sync.rev = fresh.rev;
-            setSteps({ undo: [], redo: [] });
           },
         });
         if (!data) {
@@ -800,31 +803,21 @@
         const earlier = Object.keys(byDate).filter((d) => d < today).sort();
         const attendance = [...earlier.map((d) => playersIn(byDate[d])), around.length ? around : playersIn(dayMatches)];
 
-        const write = async (set) => {
+        const save = async (set) => {
+          // Every control shows without a script, and a change then says why it cannot be saved.
+          if (!API) return toast({ body: NO_SCRIPT, type: 'error', isAutoHide: true });
           sync.busy += 1;
           mutate({ ...data, ...set }, { revalidate: false });
           try {
             await send(set);
           } catch (err) {
             sync.dropped += 1;
-            setSteps({ undo: [], redo: [] });
             const body = err.message === STALE ? STALE : 'Could not save. Check the connection.';
             toast({ body, type: 'error', isAutoHide: true });
           } finally {
             sync.busy -= 1;
             if (!sync.busy) mutate();
           }
-        };
-        const snapshot = () => ({ Players: data.Players, Matches: data.Matches });
-        const save = (set) => {
-          // Every control shows without a script, and a change then says why it cannot be saved.
-          if (!API) return toast({ body: NO_SCRIPT, type: 'error', isAutoHide: true });
-          setSteps({ undo: [...steps.undo, snapshot()], redo: [] });
-          write(set);
-        };
-        const step = (from, to) => {
-          setSteps({ [from]: steps[from].slice(0, -1), [to]: [...steps[to], snapshot()] });
-          write(steps[from].at(-1));
         };
         // The Players rows for a lineup. Everyone else is resting, if in `rest`, or not here. `more` is saved with them.
         const setLineup = ({ sides, bench }, rest = resting, more) => {
@@ -861,24 +854,21 @@
                 <//>
               <//>
 
-              ${fault}
-              ${!API && html`<${Banner} status="warning" icon=${fa('triangle-exclamation')} title="Changes cannot be saved" description=${NO_SCRIPT} />`}
-
-              <${HStack} gap=${1} vAlign="center" wrap="wrap">
-                <${Dinner} places=${places} days=${attendance} canEdit=${canEdit} />
-                <${StackItem} size="fill">
-                  <${HStack} gap=${1} hAlign="end">
-                    ${canEdit && button('Undo', 'rotate-left', { isDisabled: !steps.undo.length, onClick: () => step('undo', 'redo') })}
-                    ${canEdit && steps.redo.length > 0 && button('Redo', 'rotate-right', { onClick: () => step('redo', 'undo') })}
-                    ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: here.length < 4, onClick: reshuffle })}
-                    ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { onClick: toggleLock })}
-                  <//>
+              <${HStack} gap=${1} vAlign="center" hAlign="between">
+                ${button('Dinner tonight', 'utensils', { variant: 'secondary', onClick: () => setMeal(true) })}
+                <${HStack} gap=${1}>
+                  ${canEdit && button('Reshuffle teams', 'shuffle', { isDisabled: here.length < 4, onClick: reshuffle })}
+                  ${button(canEdit ? 'Switch to read only' : 'Allow changes', 'eye', { onClick: toggleLock })}
                 <//>
               <//>
+
+              ${fault}
+              ${!API && html`<${Banner} status="warning" icon=${fa('triangle-exclamation')} title="Changes cannot be saved" description=${NO_SCRIPT} />`}
 
               <${Lineup} roster=${roster} sides=${sides} bench=${bench} resting=${resting} stars=${awards(standings(dayMatches, table))} canEdit=${canEdit} onWin=${win} onState=${setState} onSit=${sitOut} />
               <${Stats} matches=${matches} table=${table} today=${today} canEdit=${canEdit} onInfo=${() => setNote(true)} onWinner=${setWinner} onDelete=${remove} />
               <${ScoreNote} table=${table} isOpen=${note} onOpenChange=${setNote} />
+              <${Dinner} places=${places} days=${attendance} isOpen=${meal} onOpenChange=${setMeal} />
               <${AlertDialog} isOpen=${!!ask} onOpenChange=${(isOpen) => isOpen || setAsk(null)} title=${ask?.title ?? ''} description=${ask?.description}
                 actionLabel=${ask?.actionLabel ?? 'OK'} actionVariant=${ask?.actionVariant} onAction=${() => (ask.onAction(), setAsk(null))} />
             <//>
