@@ -638,21 +638,31 @@
         const note = [hours(closes, Date.now()), veto].filter(Boolean).join('; ');
         // WhatsApp cannot be opened on one group, so this opens it with the message written and the chats to pick from.
         const message = `Dinner tonight: ${place.name}${place.cuisine ? ` (${place.cuisine})` : ''} ${map}`;
-        // The whole card is the link to the map. Its WhatsApp button does its own thing.
+        // There is no link that sends a place to a car. The phone's own share sheet lists the Tesla app, which
+        // sends what it is given to the car as a destination. Closing the sheet without choosing is not an error.
+        const toast = useToast();
+        const toCar = () =>
+          navigator.share
+            ? navigator.share({ title: place.name, text: place.name, url: map }).catch(() => {})
+            : toast({ body: 'This browser cannot share. Open the page on a phone to send a place to a Tesla.', type: 'error', isAutoHide: true });
+        // The whole card is the link to the map. Its buttons do their own thing.
         const label = `Open ${place.name} in Google Maps`;
         const card = html`
           <${ClickableCard} label=${label} href=${map} target="_blank" variant=${isPick ? 'green' : isOut ? 'red' : 'default'} padding=${2}>
             <${HStack} gap=${1} vAlign="center" hAlign="between">
               <${VStack} gap=${0}>
-                <${Text}>
-                  <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
-                  ${place.cuisine && html`<${Text} size="sm" color="secondary">${` (${place.cuisine})`}<//>`}
+                <${HStack} gap=${1} vAlign="center" wrap="wrap">
+                  <${Text}>
+                    <${Text} weight="bold" color=${isOut ? 'secondary' : 'primary'}>${place.name}<//>
+                    ${place.cuisine && html`<${Text} size="sm" color="secondary">${` (${place.cuisine})`}<//>`}
+                  <//>
+                  ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
                 <//>
                 ${note && html`<${Text} type="supporting" color="secondary">${note}<//>`}
               <//>
-              <${HStack} gap=${1} vAlign="center">
-                ${isPick && html`<${Badge} label="Recommended" variant="green" />`}
+              <${HStack} gap=${0.5} vAlign="center">
                 ${link(`Share ${place.name} on WhatsApp`, ['whatsapp', 'brands'], `https://wa.me/?text=${encodeURIComponent(message)}`, { size: 'sm' })}
+                ${button(`Send ${place.name} to a Tesla`, ['tesla', 'brands'], { variant: 'secondary', size: 'sm', onClick: toCar })}
               <//>
             <//>
           <//>
@@ -800,6 +810,10 @@
             : html`<${HStack} hAlign="center" vAlign="center" minHeight=${tall}><${Text} color="disabled">–<//><//>`;
         // Each column's share of the width is also its floor. Together the floors fit a 360px phone, inside the card's border.
         const BOX = 55; // The five number columns are one width, so their boxes are one size.
+        // A line before Singles and before Total sets the name, the three games, and the totals apart.
+        // Astryx draws a line between every column or none, so these two are a border on those cells.
+        const rule = (props, column) => (['Singles', 'Total'].includes(column.key) ? { ...props, htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, borderInlineStart: '1px solid var(--color-border-emphasized)' } } } : props);
+        const ruled = { transformHeaderCell: rule, transformBodyCell: rule };
         const wide = (minWidth) => ({ width: proportional(minWidth, { minWidth }), align: 'center' });
         const columns = [
           { key: 'player', header: html`<${Text} type="supporting" color="secondary">Player<//>`, ...wide(67), align: 'start', renderCell: player },
@@ -824,7 +838,7 @@
               `}
             <//>
             <${Card} padding=${0}>
-              <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
+              <${Table} data=${sorted} columns=${columns} idKey="player" density="compact" plugins=${{ ruled }} emptyState=${html`<${Text} color="secondary">No games in this period.<//>`} />
             <//>
             <${HStack} vAlign="center" hAlign="between">
               <${Text} color="secondary">${count(dates.length, 'day')}, ${count(shown.length, 'match')}<//>
