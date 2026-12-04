@@ -123,9 +123,17 @@
       const teamKey = (team) => [...team].sort().join('+');
       /** How many times each item is in a list. */
       const tally = (items) => items.reduce((n, item) => ({ ...n, [item]: (n[item] || 0) + 1 }), {});
-      /** A copy in order of `rank`, a list of numbers compared in turn, lowest first. Equal ranks fall to chance. */
-      const ordered = (items, rank) => {
-        const ranks = new Map(items.map((item) => [item, [...rank(item), Math.random()]]));
+      /** A number for `item` on `day`. The same day always gives the same number, so a tie breaks the same way all day. */
+      const chance = (day, item) => {
+        const label = typeof item === 'string' ? item : item.map((side) => [...side].sort().join('+')).join(' v ');
+        let hash = 2166136261;
+        const text = `${day}\0${label}`;
+        for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+        return hash >>> 0;
+      };
+      /** A copy in order of `rank`, a list of numbers compared in turn, lowest first. Equal ranks break by `day`. */
+      const ordered = (items, rank, day = '') => {
+        const ranks = new Map(items.map((item) => [item, [...rank(item), chance(day, item)]]));
         return [...items].sort((x, y) => ranks.get(x).map((r, i) => r - ranks.get(y)[i]).find(Boolean) ?? 0);
       };
 
@@ -133,14 +141,14 @@
        * Sides for the players on court. Two play singles and three play triples. Four play doubles in
        * the pairing used least today, and never as a team in `not` or as the pair that just won.
        */
-      const split = (court, history, not = []) => {
+      const split = (court, history, not = [], day = '') => {
         if (court.length !== 4) return court.map((p) => [p]);
-        const [a, b, c, d] = ordered(court, () => []);
+        const [a, b, c, d] = ordered(court, () => [], day);
         const last = history.at(-1);
         const banned = [...not, last?.game === 'Doubles' && teamKey(last.sides[last.win])];
         const pairs = tally(history.filter((m) => m.game === 'Doubles').flatMap((m) => m.sides.map(teamKey)));
         const allowed = [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]].filter((sides) => !sides.some((team) => banned.includes(teamKey(team))));
-        return ordered(allowed, (sides) => [(pairs[teamKey(sides[0])] || 0) + (pairs[teamKey(sides[1])] || 0)])[0];
+        return ordered(allowed, (sides) => [(pairs[teamKey(sides[0])] || 0) + (pairs[teamKey(sides[1])] || 0)], day)[0];
       };
 
       /**
@@ -156,27 +164,27 @@
        * on the court stays the same, each newcomer takes the place of someone who left. When it
        * changes, the court is split again. After a win `sides` is left out, so 3 and 4 decide.
        */
-      const plan = (here, history, { sides = [], first = [], out = [] } = {}) => {
+      const plan = (here, history, { sides = [], first = [], out = [], day = '' } = {}) => {
         const last = history.at(-1);
         const now = sides.flat();
         const played = tally(history.flatMap((m) => m.sides.flat()));
         const rotation = (p) => (last?.sides[last.win].includes(p) ? 0 : last?.sides.flat().includes(p) ? 2 : 1);
         const claim = (p) => [!now.includes(p), !first.includes(p), rotation(p), played[p] || 0];
-        const turn = ordered(here.filter((p) => !out.includes(p)), claim);
+        const turn = ordered(here.filter((p) => !out.includes(p)), claim, day);
         const court = turn.slice(0, MAX_ON_COURT);
         const left = now.filter((p) => !court.includes(p));
         const came = court.filter((p) => !now.includes(p));
-        const seated = court.length === now.length ? sides.map((side) => side.map((p) => came[left.indexOf(p)] ?? p)) : split(court, history);
+        const seated = court.length === now.length ? sides.map((side) => side.map((p) => came[left.indexOf(p)] ?? p)) : split(court, history, [], day);
         return { sides: seated, bench: [...turn.slice(MAX_ON_COURT), ...out] };
       };
 
       /**
-       * A fresh draw from everyone here, those waiting included: who plays is left to chance, and four are paired as `split`
-       * does, never in a pairing that is on the court now.
+       * A fresh draw from everyone here, those waiting included. `day` picks who plays, the same way every
+       * time that day, and four are paired as `split` does, never in a pairing that is on the court now.
        */
-      const shuffled = (here, history, sides) => {
-        const court = ordered(here, () => []).slice(0, MAX_ON_COURT);
-        return { sides: split(court, history, sides.map(teamKey)), bench: here.filter((p) => !court.includes(p)) };
+      const shuffled = (here, history, sides, day = '') => {
+        const court = ordered(here, () => [], day).slice(0, MAX_ON_COURT);
+        return { sides: split(court, history, sides.map(teamKey), day), bench: here.filter((p) => !court.includes(p)) };
       };
 
       // ---- Dinner ----
@@ -446,7 +454,7 @@
           return html`
             <${motion.div}
               key=${pair[0]}
-              style=${{ ...round, position: 'absolute', inset: 0, backgroundImage: `${BALL_SHINE}, conic-gradient(${pair[0]} 0 180deg, ${pair[1]} 180deg 360deg)` }}
+              style=${{ ...round, position: 'absolute', inset: 0, backgroundImage: `conic-gradient(${pair[0]} 0 180deg, ${pair[1]} 180deg 360deg)` }}
               animate=${still ? { opacity: 0 } : face}
               transition=${still ? undefined : { opacity: loop(cycle, { times: halfWindow(i).times }), rotate: loop(1.5) }}
             />
@@ -454,8 +462,9 @@
         };
         const ball = html`
           <${motion.div} style=${round} ...${still ? {} : squash('left')}>
-            <${motion.div} style=${{ ...round, position: 'relative', backgroundColor: 'currentColor', backgroundImage: BALL_SHINE, boxShadow: BALL_SHADOW }} ...${still ? {} : squash('top')}>
+            <${motion.div} style=${{ ...round, position: 'relative', backgroundColor: 'currentColor', boxShadow: BALL_SHADOW }} ...${still ? {} : squash('top')}>
               ${[[BALL_COLORS[1], BALL_COLORS[5]], [BALL_COLORS[4], BALL_COLORS[5]]].map((pair, i) => half(pair, BALL_COLORS.length + i))}
+              <div style=${{ ...round, position: 'absolute', inset: 0, backgroundImage: BALL_SHINE }} />
             <//>
           <//>
         `;
@@ -882,7 +891,7 @@
           save({ ...more, Players: roster.map((name) => [name, status(name)]) });
         };
         // A change while a game is on keeps the court as it stands wherever it can. See `plan`.
-        const arrange = (playing, options, rest) => setLineup(plan(playing, dayMatches, { sides, ...options }), rest);
+        const arrange = (playing, options, rest) => setLineup(plan(playing, dayMatches, { sides, day: today, ...options }), rest);
         const setState = (name, state) => {
           const rest = without(resting, name).concat(state === 'Resting' ? name : []);
           const playing = uniq([...without(here, name), ...(state === 'Absent' || state === 'Resting' ? [] : [name])]);
@@ -890,14 +899,15 @@
             arrange(playing, { out: [name] }, rest);
             return;
           }
-          arrange(playing, state === 'Playing' ? { first: [name] } : {}, rest);
+          // Playing is chosen again from today's order, with no court carried over. Someone who was on it, sat out, and plays again is on it, because today picks them the same way.
+          arrange(playing, state === 'Playing' ? { first: [name], sides: [] } : {}, rest);
         };
         const sitOut = (name, swapWith) => arrange(here, { out: [name], first: [swapWith] });
-        const reshuffle = () => setLineup(shuffled(here, dayMatches, sides));
+        const reshuffle = () => setLineup(shuffled(here, dayMatches, sides, today));
         const win = (i) => {
           const row = [today, now.toFormat('HH:mm'), ...[0, 1, 2].map((n) => (sides[n] ?? []).join('+')), `Side ${i + 1}`];
           const Matches = data.Matches.toSpliced(findLastIndex(data.Matches, (r) => r[0] <= today) + 1, 0, row);
-          setLineup(plan(here, parseMatches(Matches).filter((m) => m.date === today)), resting, { Matches });
+          setLineup(plan(here, parseMatches(Matches).filter((m) => m.date === today), { day: today }), resting, { Matches });
         };
         const setWinner = (m, i) => save({ Matches: data.Matches.map((row, at) => (at === m.row ? row.toSpliced(5, 1, `Side ${i + 1}`) : row)) });
         const remove = (m, description) =>

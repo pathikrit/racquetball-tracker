@@ -14,7 +14,7 @@ const sides = (text) => text.split(' v ').map((team) => team.split('+'));
 const match = (text, win = 0) => ({ sides: sides(text), win, game: gameOf(sides(text)) });
 const sameNames = (a, b) => assert.deepEqual([...a].sort(), [...b].sort());
 const pairing = (teams) => teams.map(teamKey).sort().join(' v ');
-/** The lineup rules leave ties to chance, so a rule is checked many times over. */
+/** A rule is checked many times over, with a different date wherever the draw itself has to vary. */
 const often = (check) => Array.from({ length: 200 }, (_, run) => check(run));
 
 // ---- Scoring ----
@@ -160,14 +160,27 @@ test('a reshuffle draws from everyone here, so a waiting player can come on', ()
   const here = [...FOUR, 'Rick', 'Sam'];
   const now = sides('Doug+Leo v Linh+Nate');
   const cameOn = new Set();
-  often(() => {
-    const next = shuffled(here, [], now);
+  for (let n = 0; n < 200; n++) {
+    const next = shuffled(here, [], now, `2026-06-${n}`);
     sameNames([...next.sides.flat(), ...next.bench], here);
     assert.deepEqual(next.sides.map((side) => side.length), [2, 2]);
     assert.ok(!next.sides.some((side) => now.some((was) => teamKey(was) === teamKey(side))));
     next.sides.flat().forEach((name) => cameOn.add(name));
-  });
+  }
   assert.ok(cameOn.has('Rick') && cameOn.has('Sam'));
+});
+
+test('one date always picks the same players, so sitting out and playing again puts them back', () => {
+  const day = '2026-12-04';
+  const here = SEVEN.slice(0, 5);
+  const first = plan(here, [], { day });
+  const name = first.sides.flat()[0];
+  const watched = plan(here, [], { sides: first.sides, out: [name], day });
+  assert.ok(!watched.sides.flat().includes(name));
+  const again = plan(here, [], { first: [name], day });
+  assert.deepEqual(again, first);
+  assert.deepEqual(plan(here, [], { day }), plan(here, [], { day }));
+  assert.deepEqual(shuffled(here, [], first.sides, day), shuffled(here, [], first.sides, day));
 });
 
 test('a swap is a straight trade and nobody else moves', () => {
